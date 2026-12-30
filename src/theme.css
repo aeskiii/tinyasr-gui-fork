@@ -1,0 +1,183 @@
+/* Color themes for TinyASR Studio (additional palettes on top of Dark / Light). */
+/* Remaps zinc surfaces and teal accent utilities via per-theme CSS variables. */
+
+.theme-nord {
+  --zinc-50: 245 247 250;
+  --zinc-100: 236 239 244;
+  --zinc-200: 229 233 240;
+  --zinc-300: 216 222 233;
+  --zinc-400: 169 180 201;
+  --zinc-500: 123 136 161;
+  --zinc-600: 91 104 126;
+  --zinc-700: 76 86 106;
+  --zinc-800: 59 66 82;
+  --zinc-900: 46 52 64;
+  --zinc-950: 36 41 51;
+  --teal-50: 232 244 248;
+  --teal-200: 185 220 232;
+  --teal-300: 159 211 227;
+  --teal-400: 136 192 208;
+  --teal-500: 111 155 196;
+  --teal-600: 94 129 172;
+  --teal-700: 76 111 150;
+  --teal-800: 63 93 127;
+  --teal-950: 31 45 61;
+}
+
+.theme-sepia {
+  --zinc-50: 247 241 227;
+  --zinc-100: 239 228 207;
+  --zinc-200: 226 212 189;
+  --zinc-300: 213 195 167;
+  --zinc-400: 172 154 132;
+  --zinc-500: 140 122 101;
+  --zinc-600: 107 91 74;
+  --zinc-700: 86 72 59;
+  --zinc-800: 66 54 44;
+  --zinc-900: 51 41 33;
+  --zinc-950: 39 31 25;
+  --teal-50: 253 244 231;
+  --teal-200: 236 211 173;
+  --teal-300: 224 185 130;
+  --teal-400: 194 122 44;
+  --teal-500: 194 103 11;
+  --teal-600: 180 83 9;
+  --teal-700: 146 64 14;
+  --teal-800: 120 53 15;
+  --teal-950: 69 26 3;
+}
+
+/* ---- Nord theme ---- */
+.theme-nord .accent-teal-50 { accent-color: rgb(var(--teal-50)); }
+.theme-nord .bg-teal-200 { background-color: rgb(var(--teal-200)); }
+.theme-nord .bg-teal-400 { background-color: rgb(var(--teal-400)); }
+.theme-nord .bg-teal-50 { background-color: rgb(var(--teal-50)); }
+.theme-nord .bg-teal-50\/50 { background-color: rgb(var(--teal-50) / 0.5); }
+.theme-nord .bg-teal-50\/60 { background-color: rgb(var(--teal-50) / 0.6); }
+.theme-nord .bg-teal-50\/70 { background-color: rgb(var(--teal-50) / 0.7); }
+.theme-nord .bg-teal-600 { background-color: rgb(var(--teal-600)); }
+.theme-nord .bg-teal-950\/20 { background-color: rgb(var(--teal-950) / 0.2); }
+.theme-nord .bg-zinc-100 { background-color: rgb(var(--zinc-100)); }
+.theme-nord .bg-zinc-200 { background-color: rgb(var(--zinc-200)); }
+.theme-nord .bg-zinc-200\/80 { background-color: rgb(var(--zinc-200) / 0.8); }
+.theme-nord .bg-zinc-50 { background-color: rgb(var(--zinc-50)); }
+.theme-nord .bg-zinc-50\/70 { background-color: rgb(var(--zinc-50) / 0.7); }
+.theme-nord .bg-zinc-800 { background-color: rgb(var(--zinc-800)); }
+.theme-nord .bg-zinc-800\/90 { background-color: rgb(var(--zinc-800) / 0.9); }
+.theme-nord .bg-zinc-900 { background-color: rgb(var(--zinc-900)); }
+.theme-nord .bg-zinc-900\/50 { background-color: rgb(var(--zinc-900) / 0.5); }
+.theme-nord .bg-zinc-900\/60 { background-color: rgb(var(--zinc-900) / 0.6); }
+.theme-nord .bg-zinc-900\/80 { background-color: rgb(var(--zinc-900) / 0.8); }
+.theme-nord .bg-zinc-900\/90 { background-color: rgb(var(--zinc-900) / 0.9); }
+.theme-nord .bg-zinc-950 { background-color: rgb(var(--zinc-950)); }
+.theme-nord .bg-zinc-950\/60 { background-color: rgb(var(--zinc-950) / 0.6); }
+.theme-nord .bg-zinc-950\/70 { background-color: rgb(var(--zinc-950) / 0.7); }
+.theme-nord .border-teal-300 { border-color: rgb(var(--teal-300)); }
+.theme-nord .border-teal-50 { border-color: rgb(var(--teal-50)); }
+.theme-nord .border-teal-600 { border-color: rgb(var(--teal-600)); }
+.theme-nord .border-zinc-200 { border-color: rgb(var(--zinc-200)); }
+.theme-nord .border-zinc-300 { border-color: rgb(var(--zinc-300)); }
+.theme-nord .border-zinc-700 { border-color: rgb(var(--zinc-700)); }
+.theme-nord .border-zinc-800 { border-color: rgb(var(--zinc-800)); }
+.theme-nord .border-zinc-800\/80 { border-color: rgb(var(--zinc-800) / 0.8); }
+.theme-nord .border-zinc-800\/90 { border-color: rgb(var(--zinc-800) / 0.9); }
+.theme-nord .focus\:border-teal-50:focus { border-color: rgb(var(--teal-50)); }
+.theme-nord .focus\:border-teal-600:focus { border-color: rgb(var(--teal-600)); }
+.theme-nord .hover\:bg-teal-50:hover { background-color: rgb(var(--teal-50)); }
+.theme-nord .hover\:bg-zinc-100:hover { background-color: rgb(var(--zinc-100)); }
+.theme-nord .hover\:bg-zinc-100\/70:hover { background-color: rgb(var(--zinc-100) / 0.7); }
+.theme-nord .hover\:bg-zinc-800:hover { background-color: rgb(var(--zinc-800)); }
+.theme-nord .hover\:bg-zinc-800\/45:hover { background-color: rgb(var(--zinc-800) / 0.45); }
+.theme-nord .hover\:border-zinc-300:hover { border-color: rgb(var(--zinc-300)); }
+.theme-nord .hover\:border-zinc-400:hover { border-color: rgb(var(--zinc-400)); }
+.theme-nord .hover\:border-zinc-700:hover { border-color: rgb(var(--zinc-700)); }
+.theme-nord .hover\:text-zinc-200:hover { color: rgb(var(--zinc-200)); }
+.theme-nord .hover\:text-zinc-900:hover { color: rgb(var(--zinc-900)); }
+.theme-nord .text-teal-300 { color: rgb(var(--teal-300)); }
+.theme-nord .text-teal-400 { color: rgb(var(--teal-400)); }
+.theme-nord .text-teal-50 { color: rgb(var(--teal-50)); }
+.theme-nord .text-teal-700 { color: rgb(var(--teal-700)); }
+.theme-nord .text-teal-800 { color: rgb(var(--teal-800)); }
+.theme-nord .text-zinc-100 { color: rgb(var(--zinc-100)); }
+.theme-nord .text-zinc-200 { color: rgb(var(--zinc-200)); }
+.theme-nord .text-zinc-300 { color: rgb(var(--zinc-300)); }
+.theme-nord .text-zinc-400 { color: rgb(var(--zinc-400)); }
+.theme-nord .text-zinc-50 { color: rgb(var(--zinc-50)); }
+.theme-nord .text-zinc-600 { color: rgb(var(--zinc-600)); }
+.theme-nord .text-zinc-700 { color: rgb(var(--zinc-700)); }
+.theme-nord .text-zinc-800 { color: rgb(var(--zinc-800)); }
+.theme-nord .text-zinc-900 { color: rgb(var(--zinc-900)); }
+.theme-nord .text-zinc-950 { color: rgb(var(--zinc-950)); }
+
+/* ---- Sepia theme ---- */
+.theme-sepia .accent-teal-50 { accent-color: rgb(var(--teal-50)); }
+.theme-sepia .bg-teal-200 { background-color: rgb(var(--teal-200)); }
+.theme-sepia .bg-teal-400 { background-color: rgb(var(--teal-400)); }
+.theme-sepia .bg-teal-50 { background-color: rgb(var(--teal-50)); }
+.theme-sepia .bg-teal-50\/50 { background-color: rgb(var(--teal-50) / 0.5); }
+.theme-sepia .bg-teal-50\/60 { background-color: rgb(var(--teal-50) / 0.6); }
+.theme-sepia .bg-teal-50\/70 { background-color: rgb(var(--teal-50) / 0.7); }
+.theme-sepia .bg-teal-600 { background-color: rgb(var(--teal-600)); }
+.theme-sepia .bg-teal-950\/20 { background-color: rgb(var(--teal-950) / 0.2); }
+.theme-sepia .bg-zinc-100 { background-color: rgb(var(--zinc-100)); }
+.theme-sepia .bg-zinc-200 { background-color: rgb(var(--zinc-200)); }
+.theme-sepia .bg-zinc-200\/80 { background-color: rgb(var(--zinc-200) / 0.8); }
+.theme-sepia .bg-zinc-50 { background-color: rgb(var(--zinc-50)); }
+.theme-sepia .bg-zinc-50\/70 { background-color: rgb(var(--zinc-50) / 0.7); }
+.theme-sepia .bg-zinc-800 { background-color: rgb(var(--zinc-800)); }
+.theme-sepia .bg-zinc-800\/90 { background-color: rgb(var(--zinc-800) / 0.9); }
+.theme-sepia .bg-zinc-900 { background-color: rgb(var(--zinc-900)); }
+.theme-sepia .bg-zinc-900\/50 { background-color: rgb(var(--zinc-900) / 0.5); }
+.theme-sepia .bg-zinc-900\/60 { background-color: rgb(var(--zinc-900) / 0.6); }
+.theme-sepia .bg-zinc-900\/80 { background-color: rgb(var(--zinc-900) / 0.8); }
+.theme-sepia .bg-zinc-900\/90 { background-color: rgb(var(--zinc-900) / 0.9); }
+.theme-sepia .bg-zinc-950 { background-color: rgb(var(--zinc-950)); }
+.theme-sepia .bg-zinc-950\/60 { background-color: rgb(var(--zinc-950) / 0.6); }
+.theme-sepia .bg-zinc-950\/70 { background-color: rgb(var(--zinc-950) / 0.7); }
+.theme-sepia .border-teal-300 { border-color: rgb(var(--teal-300)); }
+.theme-sepia .border-teal-50 { border-color: rgb(var(--teal-50)); }
+.theme-sepia .border-teal-600 { border-color: rgb(var(--teal-600)); }
+.theme-sepia .border-zinc-200 { border-color: rgb(var(--zinc-200)); }
+.theme-sepia .border-zinc-300 { border-color: rgb(var(--zinc-300)); }
+.theme-sepia .border-zinc-700 { border-color: rgb(var(--zinc-700)); }
+.theme-sepia .border-zinc-800 { border-color: rgb(var(--zinc-800)); }
+.theme-sepia .border-zinc-800\/80 { border-color: rgb(var(--zinc-800) / 0.8); }
+.theme-sepia .border-zinc-800\/90 { border-color: rgb(var(--zinc-800) / 0.9); }
+.theme-sepia .focus\:border-teal-50:focus { border-color: rgb(var(--teal-50)); }
+.theme-sepia .focus\:border-teal-600:focus { border-color: rgb(var(--teal-600)); }
+.theme-sepia .hover\:bg-teal-50:hover { background-color: rgb(var(--teal-50)); }
+.theme-sepia .hover\:bg-zinc-100:hover { background-color: rgb(var(--zinc-100)); }
+.theme-sepia .hover\:bg-zinc-100\/70:hover { background-color: rgb(var(--zinc-100) / 0.7); }
+.theme-sepia .hover\:bg-zinc-800:hover { background-color: rgb(var(--zinc-800)); }
+.theme-sepia .hover\:bg-zinc-800\/45:hover { background-color: rgb(var(--zinc-800) / 0.45); }
+.theme-sepia .hover\:border-zinc-300:hover { border-color: rgb(var(--zinc-300)); }
+.theme-sepia .hover\:border-zinc-400:hover { border-color: rgb(var(--zinc-400)); }
+.theme-sepia .hover\:border-zinc-700:hover { border-color: rgb(var(--zinc-700)); }
+.theme-sepia .hover\:text-zinc-200:hover { color: rgb(var(--zinc-200)); }
+.theme-sepia .hover\:text-zinc-900:hover { color: rgb(var(--zinc-900)); }
+.theme-sepia .text-teal-300 { color: rgb(var(--teal-300)); }
+.theme-sepia .text-teal-400 { color: rgb(var(--teal-400)); }
+.theme-sepia .text-teal-50 { color: rgb(var(--teal-50)); }
+.theme-sepia .text-teal-700 { color: rgb(var(--teal-700)); }
+.theme-sepia .text-teal-800 { color: rgb(var(--teal-800)); }
+.theme-sepia .text-zinc-100 { color: rgb(var(--zinc-100)); }
+.theme-sepia .text-zinc-200 { color: rgb(var(--zinc-200)); }
+.theme-sepia .text-zinc-300 { color: rgb(var(--zinc-300)); }
+.theme-sepia .text-zinc-400 { color: rgb(var(--zinc-400)); }
+.theme-sepia .text-zinc-50 { color: rgb(var(--zinc-50)); }
+.theme-sepia .text-zinc-600 { color: rgb(var(--zinc-600)); }
+.theme-sepia .text-zinc-700 { color: rgb(var(--zinc-700)); }
+.theme-sepia .text-zinc-800 { color: rgb(var(--zinc-800)); }
+.theme-sepia .text-zinc-900 { color: rgb(var(--zinc-900)); }
+.theme-sepia .text-zinc-950 { color: rgb(var(--zinc-950)); }
+
+/* Warm paper surfaces for Sepia */
+.theme-sepia .bg-white { background-color: rgb(255 250 240); }
+.theme-sepia ::selection { background-color: rgb(194 122 44 / 0.28); }
+.theme-nord ::selection { background-color: rgb(136 192 208 / 0.32); }
+
+/* Scrollbars follow the theme accent */
+.theme-nord ::-webkit-scrollbar-thumb { background: rgb(136 192 208 / 0.35); }
+.theme-nord ::-webkit-scrollbar-thumb:hover { background: rgb(136 192 208 / 0.6); }
+.theme-sepia ::-webkit-scrollbar-thumb { background: rgb(140 122 101 / 0.35); }
+.theme-sepia ::-webkit-scrollbar-thumb:hover { background: rgb(140 122 101 / 0.6); }

@@ -56,7 +56,8 @@ fn build_tailwind_head() -> String {
             background: rgba(113, 113, 122, 0.6);
         }
     "#;
-    format!("<style>{tailwind_css}\n{custom_css}</style>")
+    let theme_css = include_str!("theme.css");
+    format!("<style>{tailwind_css}\n{custom_css}\n{theme_css}</style>")
 }
 
 fn configure_linux_webkit_env() {
@@ -192,6 +193,8 @@ mod tests {
         assert!(head.contains(".bg-teal-600"));
         assert!(head.contains(".rounded-xl"));
         assert!(!head.contains(".bg-indigo-600"));
+        assert!(head.contains(".theme-nord"));
+        assert!(head.contains(".theme-sepia"));
     }
 
     #[test]

@@ -5,7 +5,7 @@ use crate::i18n::{UiLanguage, language_display_name_i18n, tr};
 use crate::icon::generate_rgba_icon;
 use crate::ipc::{IpcServerHandle, IpcUiEvent, is_wayland_session};
 use crate::settings::{
-    AppSettings, DEFAULT_REPO_URL, InjectionMethod, ModelCatalogItem, TypingMode,
+    AppSettings, DEFAULT_REPO_URL, InjectionMethod, ModelCatalogItem, Theme, TypingMode,
     delete_model_from_disk, discover_models_for_settings, first_installed_model,
     inspect_local_tzf_file, validate_local_vad_file,
 };
@@ -36,6 +36,8 @@ enum NavTab {
     Studio,
     Recognition,
     Microphone,
+    Obs,
+    Themes,
     WritingAndTray,
     About,
 }
@@ -141,6 +143,45 @@ fn IconKeyboard(#[props(default = "w-4 h-4".to_string())] class: String) -> Elem
             line { x1: "14", y1: "9", x2: "14.01", y2: "9" }
             line { x1: "18", y1: "9", x2: "18.01", y2: "9" }
             line { x1: "8", y1: "15", x2: "16", y2: "15" }
+        }
+    }
+}
+
+#[component]
+fn IconMonitor(#[props(default = "w-4 h-4".to_string())] class: String) -> Element {
+    rsx! {
+        svg {
+            class: "{class}",
+            view_box: "0 0 24 24",
+            fill: "none",
+            stroke: "currentColor",
+            stroke_width: "1.75",
+            stroke_linecap: "round",
+            stroke_linejoin: "round",
+            rect { x: "2", y: "3", width: "20", height: "14", rx: "2" }
+            line { x1: "8", y1: "21", x2: "16", y2: "21" }
+            line { x1: "12", y1: "17", x2: "12", y2: "21" }
+            line { x1: "7", y1: "11", x2: "17", y2: "11" }
+            line { x1: "9", y1: "14", x2: "15", y2: "14" }
+        }
+    }
+}
+
+#[component]
+fn IconPalette(#[props(default = "w-4 h-4".to_string())] class: String) -> Element {
+    rsx! {
+        svg {
+            class: "{class}",
+            view_box: "0 0 24 24",
+            fill: "none",
+            stroke: "currentColor",
+            stroke_width: "1.75",
+            stroke_linecap: "round",
+            stroke_linejoin: "round",
+            path { d: "M12 2a10 10 0 1 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.2 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0 0 22 10.9 9 9 0 0 0 12 2z" }
+            circle { cx: "7.5", cy: "11.5", r: "1" }
+            circle { cx: "10.5", cy: "7.5", r: "1" }
+            circle { cx: "15.5", cy: "7.5", r: "1" }
         }
     }
 }
@@ -472,6 +513,53 @@ fn StudioSignalMeter(db: f32, pct: f32, active: bool, dark: bool) -> Element {
                 }
             }
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ThemePreview {
+    bg: &'static str,
+    panel: &'static str,
+    border: &'static str,
+    text: &'static str,
+    muted: &'static str,
+    accent: &'static str,
+}
+
+fn theme_preview(theme: Theme) -> ThemePreview {
+    match theme {
+        Theme::Dark => ThemePreview {
+            bg: "#09090b",
+            panel: "#18181b",
+            border: "#3f3f46",
+            text: "#f4f4f5",
+            muted: "#a1a1aa",
+            accent: "#14b8a6",
+        },
+        Theme::Light => ThemePreview {
+            bg: "#fafafa",
+            panel: "#ffffff",
+            border: "#e4e4e7",
+            text: "#18181b",
+            muted: "#52525b",
+            accent: "#0d9488",
+        },
+        Theme::Nord => ThemePreview {
+            bg: "#242933",
+            panel: "#2e3440",
+            border: "#3b4252",
+            text: "#eceff4",
+            muted: "#a9b4c9",
+            accent: "#88c0d0",
+        },
+        Theme::Sepia => ThemePreview {
+            bg: "#f7f1e3",
+            panel: "#fffaf0",
+            border: "#e2d4bd",
+            text: "#332921",
+            muted: "#6b5b4a",
+            accent: "#b45309",
+        },
     }
 }
 
@@ -1036,7 +1124,8 @@ pub fn App() -> Element {
     let ui_lang = cur_settings.ui_lang;
     let is_rtl = ui_lang.is_rtl();
     let s = tr(ui_lang);
-    let dark = cur_settings.dark_mode;
+    let theme = cur_settings.theme;
+    let dark = theme.is_dark();
     let has_model_ready = cur_settings.has_selected_model_on_disk();
     let has_vad_ready = cur_settings.has_vad_available();
     let downloaded_count = cur_models.iter().filter(|m| m.available_on_disk).count();
@@ -1519,7 +1608,7 @@ pub fn App() -> Element {
         }
         div {
             dir: "{ui_lang.dir()}",
-            class: "{shell_bg}",
+            class: "{shell_bg} {theme.css_class()}",
 
             // Navigation Sidebar (quiet chrome, crisp line icons)
             aside { class: "{sidebar_cls}",
@@ -1571,6 +1660,8 @@ pub fn App() -> Element {
                             (NavTab::Studio, s.nav_studio, if is_writing { Some((s.badge_live, true)) } else { None }),
                             (NavTab::Recognition, s.nav_models, if downloaded_count == 0 { Some((s.badge_setup, false)) } else { None }),
                             (NavTab::Microphone, s.nav_microphone, None),
+                            (NavTab::Obs, s.nav_obs, if cur_settings.obs_enabled && obs_status.running { Some(("ON", true)) } else { None }),
+                            (NavTab::Themes, s.nav_themes, None),
                             (NavTab::WritingAndTray, s.nav_writing, None),
                             (NavTab::About, s.nav_about, None),
                         ] {
@@ -1600,6 +1691,8 @@ pub fn App() -> Element {
                                             NavTab::Studio => rsx! { IconWaveform {} },
                                             NavTab::Recognition => rsx! { IconLayers {} },
                                             NavTab::Microphone => rsx! { IconSliders {} },
+                                            NavTab::Obs => rsx! { IconMonitor {} },
+                                            NavTab::Themes => rsx! { IconPalette {} },
                                             NavTab::WritingAndTray => rsx! { IconKeyboard {} },
                                             NavTab::About => rsx! { IconInfo {} },
                                         }
@@ -1693,7 +1786,13 @@ pub fn App() -> Element {
                                 let mut apply = apply_settings.clone();
                                 move |_| {
                                     let mut next = settings.read().clone();
-                                    next.dark_mode = !next.dark_mode;
+                                    let next_theme = if next.theme.is_dark() {
+                                        Theme::Light
+                                    } else {
+                                        Theme::Dark
+                                    };
+                                    next.theme = next_theme;
+                                    next.dark_mode = next_theme.is_dark();
                                     apply(next);
                                 }
                             },
@@ -2780,10 +2879,33 @@ pub fn App() -> Element {
                             }
                         }
 
+                    },
+
+                    NavTab::Obs => rsx! {
                         // OBS Studio Subtitles Server (local HTTP + SSE for Browser Source)
                         div { class: "{panel_cls}",
-                            h3 { class: "text-base font-semibold mb-1", "{s.obs_title}" }
-                            p { class: "text-xs {muted_txt} mb-4", "{s.obs_enable_desc}" }
+                            div { class: "flex flex-wrap items-start justify-between gap-3 mb-4",
+                                div {
+                                    h2 { class: "text-base font-semibold", "{s.obs_title}" }
+                                    p { class: "text-xs {muted_txt} mt-0.5", "{s.obs_enable_desc}" }
+                                }
+                                span {
+                                    class: if cur_settings.obs_enabled && obs_status.running {
+                                        "rounded-md bg-teal-500/15 px-2.5 py-1 text-[11px] font-medium text-teal-400"
+                                    } else if cur_settings.obs_enabled {
+                                        "rounded-md bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-400"
+                                    } else {
+                                        "rounded-md bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-400"
+                                    },
+                                    if cur_settings.obs_enabled && obs_status.running {
+                                        "ON — 127.0.0.1:{cur_settings.obs_port}"
+                                    } else if cur_settings.obs_enabled {
+                                        "{s.obs_status_starting}"
+                                    } else {
+                                        "{s.obs_status_off}"
+                                    }
+                                }
+                            }
 
                             div { class: "space-y-4",
                                 label { class: "flex items-center justify-between gap-3 rounded-lg border {divider_cls} p-3 cursor-pointer",
@@ -2858,6 +2980,76 @@ pub fn App() -> Element {
                                 }
 
                                 p { class: "text-xs {subtle_txt}", "{s.obs_hint}" }
+                            }
+                        }
+                    },
+
+                    NavTab::Themes => rsx! {
+                        div { class: "{panel_cls}",
+                            h2 { class: "text-base font-semibold", "{s.themes_title}" }
+                            p { class: "text-xs {muted_txt} mt-0.5", "{s.themes_desc}" }
+
+                            div { class: "grid grid-cols-1 md:grid-cols-2 gap-4 mt-5",
+                                for picked in Theme::ALL {
+                                    {
+                                        let active = theme == picked;
+                                        let pv = theme_preview(picked);
+                                        rsx! {
+                                            button {
+                                                key: "{picked.css_class()}",
+                                                r#type: "button",
+                                                class: if active {
+                                                    "text-left rounded-xl border-2 border-teal-500 bg-teal-500/5 p-3.5 space-y-3 cursor-pointer transition-colors"
+                                                } else {
+                                                    "text-left rounded-xl border {divider_cls} hover:border-teal-500/60 p-3.5 space-y-3 cursor-pointer transition-colors"
+                                                },
+                                                onclick: {
+                                                    let mut apply = apply_settings.clone();
+                                                    move |_| {
+                                                        let mut next = settings.read().clone();
+                                                        next.theme = picked;
+                                                        next.dark_mode = picked.is_dark();
+                                                        apply(next);
+                                                    }
+                                                },
+                                                div {
+                                                    class: "h-28 rounded-lg border overflow-hidden flex",
+                                                    style: "background: {pv.bg}; border-color: {pv.border};",
+                                                    div {
+                                                        class: "w-20 shrink-0 p-2.5 space-y-2",
+                                                        style: "background: {pv.panel}; border-right: 1px solid {pv.border};",
+                                                        div { class: "h-1.5 w-10 rounded-full", style: "background: {pv.accent};" }
+                                                        div { class: "h-1.5 w-12 rounded-full", style: "background: {pv.muted}; opacity: 0.7;" }
+                                                        div { class: "h-1.5 w-9 rounded-full", style: "background: {pv.muted}; opacity: 0.45;" }
+                                                        div { class: "h-1.5 w-11 rounded-full", style: "background: {pv.muted}; opacity: 0.45;" }
+                                                    }
+                                                    div {
+                                                        class: "flex-1 p-3 space-y-2.5",
+                                                        div { class: "h-2 w-2/3 rounded-full", style: "background: {pv.text}; opacity: 0.9;" }
+                                                        div { class: "h-1.5 w-full rounded-full", style: "background: {pv.muted}; opacity: 0.6;" }
+                                                        div { class: "h-1.5 w-5/6 rounded-full", style: "background: {pv.muted}; opacity: 0.45;" }
+                                                        div { class: "flex gap-1.5 pt-1",
+                                                            span { class: "h-4 w-4 rounded-full", style: "background: {pv.accent};" }
+                                                            span { class: "h-4 w-4 rounded-md", style: "background: {pv.accent}; opacity: 0.55;" }
+                                                            span { class: "h-4 w-4 rounded-md", style: "background: {pv.panel}; border: 1px solid {pv.border};" }
+                                                        }
+                                                    }
+                                                }
+                                                div { class: "flex items-center justify-between gap-2",
+                                                    div {
+                                                        div { class: "text-sm font-semibold", "{picked.label(ui_lang)}" }
+                                                        div { class: "text-xs {muted_txt} mt-0.5", "{picked.description(ui_lang)}" }
+                                                    }
+                                                    if active {
+                                                        span { class: "shrink-0 rounded-md bg-teal-500/15 px-2 py-1 text-[11px] font-medium text-teal-400",
+                                                            "✓ {s.theme_active}"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     },

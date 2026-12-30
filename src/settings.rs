@@ -77,12 +77,81 @@ impl InjectionMethod {
     }
 }
 
+/// Interface color theme. `Dark` and `Light` are the classic palettes; `Nord` and `Sepia`
+/// add two extra colorways (arctic blue and warm paper).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    Dark,
+    Light,
+    Nord,
+    Sepia,
+}
+
+impl<'de> Deserialize<'de> for Theme {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        Ok(Self::from_id(&raw))
+    }
+}
+
+impl Theme {
+    pub const ALL: [Theme; 4] = [Theme::Dark, Theme::Light, Theme::Nord, Theme::Sepia];
+
+    pub fn from_id(id: &str) -> Self {
+        match id.trim().to_ascii_lowercase().as_str() {
+            "light" => Self::Light,
+            "nord" => Self::Nord,
+            "sepia" => Self::Sepia,
+            _ => Self::Dark,
+        }
+    }
+
+    pub fn is_dark(self) -> bool {
+        matches!(self, Self::Dark | Self::Nord)
+    }
+
+    pub fn css_class(self) -> &'static str {
+        match self {
+            Self::Dark => "theme-dark",
+            Self::Light => "theme-light",
+            Self::Nord => "theme-nord",
+            Self::Sepia => "theme-sepia",
+        }
+    }
+
+    pub fn label(self, ui_lang: UiLanguage) -> &'static str {
+        let s = tr(ui_lang);
+        match self {
+            Self::Dark => s.theme_dark,
+            Self::Light => s.theme_light,
+            Self::Nord => s.theme_nord,
+            Self::Sepia => s.theme_sepia,
+        }
+    }
+
+    pub fn description(self, ui_lang: UiLanguage) -> &'static str {
+        let s = tr(ui_lang);
+        match self {
+            Self::Dark => s.theme_dark_desc,
+            Self::Light => s.theme_light_desc,
+            Self::Nord => s.theme_nord_desc,
+            Self::Sepia => s.theme_sepia_desc,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct AppSettings {
     // Interface Language & Theme
     pub ui_lang: UiLanguage,
     pub dark_mode: bool,
+    pub theme: Theme,
 
     // Audio / Microphone
     pub selected_mic: Option<String>,
@@ -131,6 +200,7 @@ impl Default for AppSettings {
         Self {
             ui_lang: UiLanguage::En,
             dark_mode: true,
+            theme: Theme::Dark,
             selected_mic: None,
             mic_gain: 1.0,
             noise_gate_db: -65.0,
@@ -176,9 +246,23 @@ impl AppSettings {
 
     pub fn load() -> Self {
         let path = Self::config_path();
-        if let Ok(raw) = fs::read_to_string(&path)
-            && let Ok(mut parsed) = serde_json::from_str::<Self>(&raw)
-        {
+        if let Ok(raw) = fs::read_to_string(&path) {
+            // Legacy configs only stored `dark_mode`; newer configs store an explicit `theme`.
+            let has_theme_field = serde_json::from_str::<serde_json::Value>(&raw)
+                .ok()
+                .and_then(|v| v.get("theme").cloned())
+                .is_some();
+            let Ok(mut parsed) = serde_json::from_str::<Self>(&raw) else {
+                return Self::default();
+            };
+            if !has_theme_field {
+                parsed.theme = if parsed.dark_mode {
+                    Theme::Dark
+                } else {
+                    Theme::Light
+                };
+            }
+            parsed.dark_mode = parsed.theme.is_dark();
             if parsed.repo_url.trim().is_empty() {
                 parsed.repo_url = DEFAULT_REPO_URL.to_string();
             }
@@ -857,5 +941,44 @@ mod tests {
         assert!(!plain_m.exists() && !gz_m.exists());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn themes_serialize_and_normalize_cleanly() {
+        assert_eq!(Theme::default(), Theme::Dark);
+        assert!(Theme::Dark.is_dark() && Theme::Nord.is_dark());
+        assert!(!Theme::Light.is_dark() && !Theme::Sepia.is_dark());
+        assert_eq!(Theme::Nord.css_class(), "theme-nord");
+        assert_eq!(Theme::Sepia.css_class(), "theme-sepia");
+        assert_eq!(Theme::from_id("LIGHT"), Theme::Light);
+        assert_eq!(Theme::from_id("sepia"), Theme::Sepia);
+        assert_eq!(Theme::from_id("unknown"), Theme::Dark);
+        assert_eq!(Theme::ALL.len(), 4);
+
+        let mut s = AppSettings {
+            theme: Theme::Nord,
+            dark_mode: Theme::Nord.is_dark(),
+            ..AppSettings::default()
+        };
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(json.contains(r#""theme":"nord""#));
+        let back: AppSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.theme, Theme::Nord);
+        assert!(back.dark_mode);
+
+        s.theme = Theme::Sepia;
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(json.contains(r#""theme":"sepia""#));
+        let back: AppSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.theme, Theme::Sepia);
+
+        // Legacy JSON without `theme` still parses; default theme is Dark.
+        let legacy: AppSettings = serde_json::from_str(r#"{"dark_mode": false}"#).unwrap();
+        assert!(!legacy.dark_mode);
+        assert_eq!(legacy.theme, Theme::Dark);
+
+        // Unknown theme identifiers fall back safely instead of breaking settings loading.
+        let bogus: AppSettings = serde_json::from_str(r#"{"theme": "neon"}"#).unwrap();
+        assert_eq!(bogus.theme, Theme::Dark);
     }
 }

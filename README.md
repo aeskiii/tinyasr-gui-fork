@@ -6,7 +6,7 @@
 
 ---
 
-> **Fork:** [`aeskiii/tinyasr-gui-obs`](https://github.com/aeskiii/tinyasr-gui-obs) — a fork of [`Hr-ArshA/tinyasr-gui`](https://github.com/Hr-ArshA/tinyasr-gui) with an **OBS Studio subtitles server** and a **fix for multilingual recognition language selection**. Prebuilt Windows builds: [Releases](https://github.com/aeskiii/tinyasr-gui-obs/releases).
+> **Fork:** [`aeskiii/tinyasr-gui-obs`](https://github.com/aeskiii/tinyasr-gui-obs) — a fork of [`Hr-ArshA/tinyasr-gui`](https://github.com/Hr-ArshA/tinyasr-gui) with an **OBS Studio subtitles server**, **dedicated OBS Subtitles & Themes tabs** and a **fix for multilingual recognition language selection**. Prebuilt Windows builds: [Releases](https://github.com/aeskiii/tinyasr-gui-obs/releases).
 
 ---
 
@@ -14,13 +14,13 @@
 
 This fork is based on upstream `v0.3.0` and is published at **[aeskiii/tinyasr-gui-obs](https://github.com/aeskiii/tinyasr-gui-obs)**. Ready-to-run Windows x86_64 builds are attached to the **[Releases](https://github.com/aeskiii/tinyasr-gui-obs/releases)** page.
 
-**Кратко:** форк добавляет локальный сервер субтитров для OBS Studio (HTTP + SSE на `127.0.0.1:8766`) с прозрачной страницей для Browser Source и исправляет выбор языка распознавания — по умолчанию используется `ru`, если модель его поддерживает, без тихого отката на первый язык модели (английский).
+**Кратко:** форк добавляет локальный сервер субтитров для OBS Studio (HTTP + SSE на `127.0.0.1:8766`) с прозрачной страницей для Browser Source, выносит настройки OBS в отдельную вкладку, добавляет вкладку выбора темы (тёмная, светлая, Nord, Sepia) и исправляет выбор языка распознавания — по умолчанию используется `ru`, если модель его поддерживает, без тихого отката на первый язык модели (английский).
 
 ### OBS Studio subtitles server
 
 A lightweight local HTTP + Server-Sent Events server runs in a background thread (without blocking the UI or the audio/ASR worker) and serves an embedded transparent overlay page for an OBS Studio **Browser Source**.
 
-> The server is **disabled by default**. Enable it in **Models & Languages → OBS Studio subtitles** (setting `obs_enabled`) and optionally change the port (setting `obs_port`, default `8766`). The server listens on `127.0.0.1` only.
+> The server is **disabled by default**. Enable it in the dedicated **OBS Subtitles** tab (setting `obs_enabled`) and optionally change the port (setting `obs_port`, default `8766`). The server listens on `127.0.0.1` only. When the server is running, the tab shows an `ON` badge in the sidebar.
 
 **OBS setup:**
 
@@ -46,12 +46,18 @@ A lightweight local HTTP + Server-Sent Events server runs in a background thread
 ```json
 {
   "language": "ru",
+  "theme": "dark",
   "obs_enabled": true,
   "obs_port": 8766
 }
 ```
 
 Legacy/empty `obs_port` values and the old default `8765` are migrated to `8766`.
+
+### Dedicated OBS & Themes tabs
+
+- **OBS Subtitles** — the settings for the subtitles server (toggle, port, Browser Source URL) live in their own sidebar tab instead of being buried inside Models & Languages.
+- **Themes** — a theme picker with live preview cards. Available palettes: **Dark** (classic zinc + teal), **Light** (clean light + teal), **Nord** (arctic blue dark palette with frost-cyan accent) and **Sepia** (warm paper palette with amber accent). The selected theme is stored in `settings.json` as `theme` (`dark` / `light` / `nord` / `sepia`); legacy configs without `theme` are migrated from `dark_mode`.
 
 ### Fixed recognition language selection
 
