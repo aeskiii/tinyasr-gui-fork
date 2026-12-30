@@ -6,14 +6,61 @@
 
 ---
 
+> **Fork:** [`aeskiii/tinyasr-gui-obs`](https://github.com/aeskiii/tinyasr-gui-obs) — a fork of [`Hr-ArshA/tinyasr-gui`](https://github.com/Hr-ArshA/tinyasr-gui) with an **OBS Studio subtitles server** and a **fix for multilingual recognition language selection**. Prebuilt Windows builds: [Releases](https://github.com/aeskiii/tinyasr-gui-obs/releases).
+
+---
+
 ## Fork Additions (`aeskiii/tinyasr-gui-obs`)
 
-- **OBS Studio Subtitles Server**: a lightweight local HTTP + Server-Sent Events server runs in a background thread and serves an embedded transparent overlay page for an OBS Browser Source:
-  - Browser Source URL: `http://127.0.0.1:8766/` (configurable in **Models & Languages → OBS Studio subtitles**).
-  - `GET /` — transparent, bottom-aligned subtitle page (white text with black outline, max 2 lines, auto-hides after 5 seconds of silence).
-  - `GET /events` — SSE stream of `{ "partial": "...", "final": "...", "timestamp": ... }` events.
-  - `GET /health` — JSON health check.
-- **Fixed recognition language selection**: `tinyasr` recognizes exactly one language per session and does not auto-detect between model languages. The old `"auto"` setting silently fell back to the model's first language (English for `en-ru-uk.tzf`); the fork defaults to `ru` when the model supports it, shows only real model languages, persists the choice, and returns an explicit error for missing/unsupported languages.
+This fork is based on upstream `v0.3.0` and is published at **[aeskiii/tinyasr-gui-obs](https://github.com/aeskiii/tinyasr-gui-obs)**. Ready-to-run Windows x86_64 builds are attached to the **[Releases](https://github.com/aeskiii/tinyasr-gui-obs/releases)** page.
+
+**Кратко:** форк добавляет локальный сервер субтитров для OBS Studio (HTTP + SSE на `127.0.0.1:8766`) с прозрачной страницей для Browser Source и исправляет выбор языка распознавания — по умолчанию используется `ru`, если модель его поддерживает, без тихого отката на первый язык модели (английский).
+
+### OBS Studio subtitles server
+
+A lightweight local HTTP + Server-Sent Events server runs in a background thread (without blocking the UI or the audio/ASR worker) and serves an embedded transparent overlay page for an OBS Studio **Browser Source**.
+
+> The server is **disabled by default**. Enable it in **Models & Languages → OBS Studio subtitles** (setting `obs_enabled`) and optionally change the port (setting `obs_port`, default `8766`). The server listens on `127.0.0.1` only.
+
+**OBS setup:**
+
+1. In OBS Studio, add a **Browser Source** and set **URL** to `http://127.0.0.1:8766/` (use your configured port if changed).
+2. Set width/height to your canvas (for example `1920 × 1080`); the page has a transparent background and the subtitles are bottom-aligned.
+3. Optional: enable **"Shutdown source when not visible"** or keep the source running; the overlay reconnects to the SSE stream automatically.
+4. Start dictation in TinyASR Studio — recognized text appears as white text with a black outline, up to 2 lines, and hides automatically after 5 seconds of silence.
+
+**HTTP endpoints:**
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /` (also `/index.html`, `/subtitles.html`) | Embedded transparent, bottom-aligned subtitle overlay page |
+| `GET /events` | Server-Sent Events stream; each `data:` JSON payload is `{ "partial": "...", "final": "...", "timestamp": <unix-ms> }` |
+| `GET /health` | JSON health probe: `{ "ok": true, "service": "tinyasr-obs-subtitles", "timestamp": <unix-ms> }` |
+| `GET /favicon.ico` | `204 No Content` |
+
+**Configuration** (`settings.json`):
+
+- Linux/macOS: `~/.config/tinyasr-gui/settings.json`
+- Windows: `%APPDATA%\tinyasr-gui\settings.json`
+
+```json
+{
+  "language": "ru",
+  "obs_enabled": true,
+  "obs_port": 8766
+}
+```
+
+Legacy/empty `obs_port` values and the old default `8765` are migrated to `8766`.
+
+### Fixed recognition language selection
+
+`tinyasr` recognizes exactly one language per session and does not auto-detect between model languages. The old `"auto"` setting silently fell back to the model's first language (English for `en-ru-uk.tzf`). This fork:
+
+- removes the fake `"auto"` option from the language selector;
+- defaults to `ru` when the loaded model supports it;
+- shows only the real languages declared by the model and persists the choice;
+- returns an explicit error when the requested language is missing or unsupported by the model.
 
 ---
 
@@ -74,8 +121,8 @@ Available CLI commands: `tinyasr-gui --toggle` (`-t`), `--start`, `--stop`, `--s
 ## Building & Testing
 
 ```bash
-git clone https://github.com/Hr-ArshA/tinyasr-gui.git
-cd tinyasr-gui
+git clone https://github.com/aeskiii/tinyasr-gui-obs.git
+cd tinyasr-gui-obs
 
 # Run in development mode
 cargo run
@@ -89,7 +136,15 @@ cargo build --release
 ./target/release/tinyasr-gui
 ```
 
-Settings are stored in `~/.config/tinyasr-gui/settings.json` and managed models default to `~/.local/share/tinyasr-gui/models/`.
+Settings are stored in `~/.config/tinyasr-gui/settings.json` (`%APPDATA%\tinyasr-gui\settings.json` on Windows) and managed models default to `~/.local/share/tinyasr-gui/models/`.
+
+### Building on Windows (GNU toolchain)
+
+The fork's Windows release is built with the Rust GNU toolchain (`x86_64-pc-windows-gnu`) and a MinGW-w64 / WinLibs GCC toolchain:
+
+- make sure `gcc`, `dlltool` and `windres` from WinLibs/MinGW-w64 are first in `PATH` before running `cargo build --release`;
+- the resulting executable dynamically loads `WebView2Loader.dll`, so `WebView2Loader.dll` must be placed next to `tinyasr-gui.exe` (it is bundled in the release archive);
+- the WebView2 Runtime must be installed on the target machine (it ships with current Windows 10/11).
 
 ---
 
@@ -97,12 +152,14 @@ Settings are stored in `~/.config/tinyasr-gui/settings.json` and managed models 
 
 - [`.github/workflows/ci.yml`](.github/workflows/ci.yml): Runs `rustfmt`, `clippy`, and `cargo test` across Linux (`xvfb`), Windows, and macOS on pushes and pull requests.
 - [`.github/workflows/release.yml`](.github/workflows/release.yml): Builds release artifacts for Linux (`x86_64` & `aarch64` `.tar.gz` + `.deb`), Windows (`x86_64` `.zip`), and macOS (`aarch64` & `x86_64` `.app` / `.dmg` / `.tar.gz`) on `v*` tags or manual dispatch.
+- **Fork releases**: published on the [fork's Releases page](https://github.com/aeskiii/tinyasr-gui-obs/releases) with attached Windows x86_64 archive (`tinyasr-gui-<version>-obs-windows-x86_64.zip`, containing `tinyasr-gui.exe`, `WebView2Loader.dll`, `README.md`, `LICENSE`) and `SHA256SUMS.txt`.
 
 ---
 
 ## Credits & License
 
 - **GUI Application Author**: [Hr-ArshA](https://github.com/Hr-ArshA)
+- **Fork Maintainer**: [aeskiii](https://github.com/aeskiii)
 - **Speech Recognition Engine & Models**: [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr)
 
 Licensed under the **[GNU General Public License v3.0 or later (GPL-3.0-or-later)](LICENSE)**.
