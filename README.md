@@ -29,3 +29,5 @@ cargo build --release
 ```
 
 The binary is written to `target/release/tinyasr-gui-fork` (or `tinyasr-gui-fork.exe` on Windows).
+
+On Windows, `WebView2Loader.dll` must be kept next to `tinyasr-gui-fork.exe`; the build script copies it to `target/release/` automatically. Both files are available in the release assets.
