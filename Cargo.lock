@@ -4762,7 +4762,7 @@ version = "0.1.0"
 source = "git+https://github.com/dkaraush/tinyasr?rev=39021c53#39021c5372df3d311c9968583c60331e03ab097b"
 
 [[package]]
-name = "tinyasr-gui"
+name = "tinyasr-gui-dictate"
 version = "0.3.0"
 dependencies = [
  "anyhow",

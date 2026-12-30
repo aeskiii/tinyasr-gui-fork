@@ -1,6 +1,7 @@
 use crate::i18n::{UiLanguage, tr};
 use crate::settings::{AppSettings, InjectionMethod, TypingMode};
 use anyhow::{Result, anyhow};
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Command;
 use std::thread;
 use std::time::Duration;
@@ -82,6 +83,7 @@ fn truncate_str(s: &str, max_chars: usize) -> String {
     }
 }
 
+#[cfg(any(target_os = "linux", test))]
 pub fn char_to_keysym(ch: char) -> u32 {
     match ch {
         '\n' | '\r' => 0xff0d, // XK_Return

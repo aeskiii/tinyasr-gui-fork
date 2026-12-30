@@ -89,7 +89,7 @@ fn main() {
         }
         Ok(CliAction::Version) => {
             println!(
-                "tinyasr-gui {} (tinyasr engine v{})",
+                "tinyasr-gui-dictate {} (tinyasr engine v{})",
                 env!("CARGO_PKG_VERSION"),
                 tinyasr::version()
             );
@@ -103,7 +103,7 @@ fn main() {
                 return;
             }
             Err(err) => {
-                eprintln!("tinyasr-gui: {err}");
+                eprintln!("tinyasr-gui-dictate: {err}");
                 std::process::exit(1);
             }
         },
@@ -114,7 +114,7 @@ fn main() {
             }
         }
         Err(err) => {
-            eprintln!("tinyasr-gui: {err}");
+            eprintln!("tinyasr-gui-dictate: {err}");
             std::process::exit(2);
         }
     }

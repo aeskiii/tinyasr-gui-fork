@@ -108,7 +108,10 @@ impl EngineHandle {
         let snapshot = Arc::new(RwLock::new(EngineSnapshot::default()));
         let audio_params =
             LiveAudioParams::new(initial_settings.mic_gain, initial_settings.noise_gate_db);
-        let obs = ObsServerHandle::spawn(initial_settings.obs_enabled, initial_settings.obs_port);
+        let obs = ObsServerHandle::spawn(
+            initial_settings.obs_server_enabled(),
+            initial_settings.obs_port,
+        );
         let obs_worker = obs.clone();
 
         let snap_clone = Arc::clone(&snapshot);
@@ -307,7 +310,11 @@ fn engine_worker_loop(
                         s.status = EngineStatus::NoModelInstalled;
                     }
                 } else {
-                    next_start = Some(SessionMode::WriteExternal);
+                    next_start = Some(if settings.work_mode.writes_to_window() {
+                        SessionMode::WriteExternal
+                    } else {
+                        SessionMode::TestPreviewOnly
+                    });
                 }
             }
             EngineCommand::Stop => {
@@ -320,7 +327,7 @@ fn engine_worker_loop(
                     s.partial_open.clear();
                     s.partial_tail.clear();
                 }
-                publish_obs_snapshot(&obs_hub, &snapshot);
+                publish_obs_snapshot(&obs_hub, &snapshot, settings.work_mode.publishes_obs());
             }
             EngineCommand::UpdateSettings(new_settings) => {
                 let mut new_settings = *new_settings;
@@ -335,6 +342,9 @@ fn engine_worker_loop(
                     new_settings.normalize_language();
                 }
                 audio_params.set_gain_and_gate(new_settings.mic_gain, new_settings.noise_gate_db);
+                if new_settings.work_mode.publishes_obs() {
+                    new_settings.obs_enabled = true;
+                }
                 obs.configure(new_settings.obs_enabled, new_settings.obs_port);
                 settings = new_settings;
                 if !settings.has_selected_model_on_disk() {
@@ -359,7 +369,7 @@ fn engine_worker_loop(
                     s.partial_tail.clear();
                     s.words_written_count = 0;
                 }
-                publish_obs_snapshot(&obs_hub, &snapshot);
+                publish_obs_snapshot(&obs_hub, &snapshot, settings.work_mode.publishes_obs());
             }
             EngineCommand::Shutdown => break,
         }
@@ -389,7 +399,7 @@ fn engine_worker_loop(
                         s.partial_open.clear();
                         s.partial_tail.clear();
                     }
-                    publish_obs_snapshot(&obs_hub, &snapshot);
+                    publish_obs_snapshot(&obs_hub, &snapshot, settings.work_mode.publishes_obs());
                 }
                 Ok(LoopExit::Restart(new_mode)) => {
                     next_start = Some(new_mode);
@@ -404,7 +414,7 @@ fn engine_worker_loop(
                         s.partial_open.clear();
                         s.partial_tail.clear();
                     }
-                    publish_obs_snapshot(&obs_hub, &snapshot);
+                    publish_obs_snapshot(&obs_hub, &snapshot, settings.work_mode.publishes_obs());
                 }
             }
         }
@@ -448,6 +458,7 @@ fn resolve_session_language(model_langs: &[&str], requested: &str) -> Result<Str
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_active_session(
     models: &tinyasr::Models,
     mode: SessionMode,
@@ -490,7 +501,7 @@ fn run_active_session(
         s.partial_tail.clear();
         s.active_window = injector.active_window();
     }
-    publish_obs_snapshot(obs_hub, snapshot);
+    publish_obs_snapshot(obs_hub, snapshot, settings.work_mode.publishes_obs());
 
     if mode == SessionMode::WriteExternal {
         thread::sleep(Duration::from_millis(90));
@@ -521,10 +532,10 @@ fn run_active_session(
                     );
                 }
                 EngineCommand::ToggleWriteExternal => {
-                    if mode == SessionMode::WriteExternal {
-                        exit_reason = LoopExit::Stopped;
-                    } else {
+                    if settings.work_mode.writes_to_window() && mode != SessionMode::WriteExternal {
                         exit_reason = LoopExit::Restart(SessionMode::WriteExternal);
+                    } else {
+                        exit_reason = LoopExit::Stopped;
                     }
                     return finish_session(
                         capture,
@@ -699,13 +710,22 @@ fn finish_session(
         obs_hub,
         started_at,
     );
-    publish_obs_snapshot(obs_hub, snapshot);
+    publish_obs_snapshot(obs_hub, snapshot, settings.work_mode.publishes_obs());
     audio_params.set_gain_and_gate(settings.mic_gain, settings.noise_gate_db);
     Ok(exit_reason)
 }
 
 /// Push the latest partial + last two finalized lines to OBS subtitle subscribers.
-fn publish_obs_snapshot(obs_hub: &SubtitlesHub, snapshot: &Arc<RwLock<EngineSnapshot>>) {
+/// When the active work mode excludes OBS, any stale subtitles are cleared instead.
+fn publish_obs_snapshot(
+    obs_hub: &SubtitlesHub,
+    snapshot: &Arc<RwLock<EngineSnapshot>>,
+    enabled: bool,
+) {
+    if !enabled {
+        obs_hub.clear();
+        return;
+    }
     let Ok(s) = snapshot.read() else {
         return;
     };
@@ -729,6 +749,7 @@ fn publish_obs_snapshot(obs_hub: &SubtitlesHub, snapshot: &Arc<RwLock<EngineSnap
     obs_hub.publish(&partial, &final_text);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn handle_asr_events(
     events: &[tinyasr::Event],
     current_lang: &str,
@@ -743,13 +764,14 @@ fn handle_asr_events(
         return;
     }
 
+    let write_external = mode == SessionMode::WriteExternal && settings.work_mode.writes_to_window();
     let mut text_changed = false;
     for ev in events {
         match ev {
             tinyasr::Event::Partial { open, tail } => {
                 let open_str = format_words(open, false);
                 let tail_str = format_words(tail, false);
-                if mode == SessionMode::WriteExternal
+                if write_external
                     && let Err(e) = injector.on_partial(open, tail, settings)
                 {
                     eprintln!("[tinyasr-gui] Partial typing warning: {e}");
@@ -766,7 +788,7 @@ fn handle_asr_events(
                 if text.is_empty() {
                     continue;
                 }
-                if mode == SessionMode::WriteExternal
+                if write_external
                     && let Err(e) = injector.on_commit(words, settings)
                 {
                     eprintln!("[tinyasr-gui] Commit typing warning: {e}");
@@ -777,7 +799,7 @@ fn handle_asr_events(
                     s.partial_open.clear();
                     s.partial_tail.clear();
                     s.active_lang = current_lang.to_string();
-                    if mode == SessionMode::WriteExternal {
+                    if write_external {
                         s.words_written_count += words.len();
                     }
                     s.segments.push(TranscriptSegment {
@@ -818,7 +840,7 @@ fn handle_asr_events(
         }
     }
     if text_changed {
-        publish_obs_snapshot(obs_hub, snapshot);
+        publish_obs_snapshot(obs_hub, snapshot, settings.work_mode.publishes_obs());
     }
 }
 

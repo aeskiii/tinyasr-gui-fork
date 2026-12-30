@@ -537,16 +537,16 @@ mod tests {
             thread::sleep(Duration::from_millis(30));
         }
         // If another process owns the default port, skip the network assertions.
-        if port == DEFAULT_OBS_PORT {
-            if let Ok(mut client) = TcpStream::connect(("127.0.0.1", port)) {
-                client
-                    .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
-                    .unwrap();
-                let mut resp = String::new();
-                let _ = client.read_to_string(&mut resp);
-                assert!(resp.contains("200 OK"));
-                assert!(resp.contains("tinyasr-obs-subtitles"));
-            }
+        if port == DEFAULT_OBS_PORT
+            && let Ok(mut client) = TcpStream::connect(("127.0.0.1", port))
+        {
+            client
+                .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                .unwrap();
+            let mut resp = String::new();
+            let _ = client.read_to_string(&mut resp);
+            assert!(resp.contains("200 OK"));
+            assert!(resp.contains("tinyasr-obs-subtitles"));
         }
         handle.shutdown();
     }

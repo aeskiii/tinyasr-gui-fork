@@ -2,6 +2,7 @@ use crate::engine::{EngineCommand, EngineHandle, EngineStatus, SessionMode};
 use crate::settings::AppSettings;
 use anyhow::{Context, Result, anyhow};
 use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::thread;
@@ -84,7 +85,7 @@ where
     let flag = first.as_ref();
     if iter.next().is_some() {
         return Err(anyhow!(
-            "Unexpected extra argument(s). Run `tinyasr-gui --help` for usage."
+            "Unexpected extra argument(s). Run `tinyasr-gui-dictate --help` for usage."
         ));
     }
     match flag {
@@ -97,7 +98,7 @@ where
         "--help" | "-h" => Ok(CliAction::Help),
         "--version" | "-V" => Ok(CliAction::Version),
         other => Err(anyhow!(
-            "Unknown option '{other}'. Run `tinyasr-gui --help` for usage."
+            "Unknown option '{other}'. Run `tinyasr-gui-dictate --help` for usage."
         )),
     }
 }
@@ -107,7 +108,7 @@ pub fn cli_help_text() -> String {
         "TinyASR Studio {ver} — Offline voice-to-text & universal dictation
 
 USAGE:
-    tinyasr-gui [OPTION]
+    tinyasr-gui-dictate [OPTION]
 
 OPTIONS:
     (none)           Launch TinyASR Studio (or focus existing window if already running)
@@ -122,13 +123,13 @@ OPTIONS:
 
 WAYLAND COMPOSITOR KEYBIND EXAMPLES:
     niri (~/.config/niri/config.kdl):
-        F9 {{ spawn \"tinyasr-gui\" \"--toggle\"; }}
+        F9 {{ spawn \"tinyasr-gui-dictate\" \"--toggle\"; }}
 
     Hyprland (~/.config/hypr/hyprland.conf):
-        bind = , F9, exec, tinyasr-gui --toggle
+        bind = , F9, exec, tinyasr-gui-dictate --toggle
 
     Sway (~/.config/sway/config):
-        bindsym F9 exec tinyasr-gui --toggle
+        bindsym F9 exec tinyasr-gui-dictate --toggle
 ",
         ver = env!("CARGO_PKG_VERSION")
     )

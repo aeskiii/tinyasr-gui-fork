@@ -56,6 +56,49 @@ impl TypingMode {
     }
 }
 
+/// Top-level operating mode: where recognized speech is delivered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkMode {
+    /// System-wide dictation into the focused window (default).
+    #[default]
+    Dictation,
+    /// OBS Studio subtitles only (no typing into external apps).
+    Obs,
+    /// Both system dictation and OBS subtitles simultaneously.
+    Both,
+}
+
+impl WorkMode {
+    pub const ALL: [WorkMode; 3] = [WorkMode::Dictation, WorkMode::Obs, WorkMode::Both];
+
+    pub fn writes_to_window(self) -> bool {
+        matches!(self, Self::Dictation | Self::Both)
+    }
+
+    pub fn publishes_obs(self) -> bool {
+        matches!(self, Self::Obs | Self::Both)
+    }
+
+    pub fn label(self, ui_lang: UiLanguage) -> &'static str {
+        let s = tr(ui_lang);
+        match self {
+            Self::Dictation => s.work_mode_dictation,
+            Self::Obs => s.work_mode_obs,
+            Self::Both => s.work_mode_both,
+        }
+    }
+
+    pub fn description(self, ui_lang: UiLanguage) -> &'static str {
+        let s = tr(ui_lang);
+        match self {
+            Self::Dictation => s.work_mode_dictation_desc,
+            Self::Obs => s.work_mode_obs_desc,
+            Self::Both => s.work_mode_both_desc,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InjectionMethod {
     /// Direct Unicode keystrokes (does not touch clipboard).
@@ -173,7 +216,8 @@ pub struct AppSettings {
     pub obs_enabled: bool,
     pub obs_port: u16,
 
-    // Writing / Text Injection
+    // Operating Mode & Text Injection
+    pub work_mode: WorkMode,
     pub typing_mode: TypingMode,
     pub injection_method: InjectionMethod,
     pub trailing_space: bool,
@@ -215,6 +259,7 @@ impl Default for AppSettings {
             custom_vad_path: String::new(),
             obs_enabled: false,
             obs_port: DEFAULT_OBS_PORT,
+            work_mode: WorkMode::Dictation,
             typing_mode: TypingMode::CommittedPhrases,
             injection_method: InjectionMethod::UnicodeKeysym,
             trailing_space: true,
@@ -248,9 +293,14 @@ impl AppSettings {
         let path = Self::config_path();
         if let Ok(raw) = fs::read_to_string(&path) {
             // Legacy configs only stored `dark_mode`; newer configs store an explicit `theme`.
-            let has_theme_field = serde_json::from_str::<serde_json::Value>(&raw)
-                .ok()
+            let raw_json = serde_json::from_str::<serde_json::Value>(&raw).ok();
+            let has_theme_field = raw_json
+                .as_ref()
                 .and_then(|v| v.get("theme").cloned())
+                .is_some();
+            let has_work_mode_field = raw_json
+                .as_ref()
+                .and_then(|v| v.get("work_mode").cloned())
                 .is_some();
             let Ok(mut parsed) = serde_json::from_str::<Self>(&raw) else {
                 return Self::default();
@@ -261,6 +311,14 @@ impl AppSettings {
                 } else {
                     Theme::Light
                 };
+            }
+            // Legacy configs predate explicit work modes: keep OBS running alongside dictation
+            // when the OBS server was already enabled before the migration.
+            if !has_work_mode_field && parsed.obs_enabled {
+                parsed.work_mode = WorkMode::Both;
+            }
+            if parsed.work_mode.publishes_obs() {
+                parsed.obs_enabled = true;
             }
             parsed.dark_mode = parsed.theme.is_dark();
             if parsed.repo_url.trim().is_empty() {
@@ -356,6 +414,11 @@ impl AppSettings {
 
     pub fn has_selected_model_on_disk(&self) -> bool {
         self.resolve_asr_model_path().is_some() && self.resolve_vad_path().is_some()
+    }
+
+    /// OBS subtitles server should run whenever explicitly enabled or the work mode includes OBS.
+    pub fn obs_server_enabled(&self) -> bool {
+        self.obs_enabled || self.work_mode.publishes_obs()
     }
 
     /// Languages declared by the currently selected `.tzf` / `.tzf.gz` model header.
@@ -844,6 +907,28 @@ mod tests {
         // 0 tensors
         b.extend_from_slice(&0u32.to_le_bytes());
         b
+    }
+
+    #[test]
+    fn work_mode_defaults_to_dictation_and_roundtrips_json() {
+        assert_eq!(WorkMode::default(), WorkMode::Dictation);
+        assert!(WorkMode::Dictation.writes_to_window());
+        assert!(!WorkMode::Dictation.publishes_obs());
+        assert!(WorkMode::Obs.publishes_obs());
+        assert!(!WorkMode::Obs.writes_to_window());
+        assert!(WorkMode::Both.writes_to_window());
+        assert!(WorkMode::Both.publishes_obs());
+
+        for (mode, expected_json) in [
+            (WorkMode::Dictation, "\"dictation\""),
+            (WorkMode::Obs, "\"obs\""),
+            (WorkMode::Both, "\"both\""),
+        ] {
+            let encoded = serde_json::to_string(&mode).unwrap();
+            assert_eq!(encoded, expected_json);
+            let decoded: WorkMode = serde_json::from_str(&encoded).unwrap();
+            assert_eq!(decoded, mode);
+        }
     }
 
     #[test]

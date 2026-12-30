@@ -5,7 +5,7 @@ use crate::i18n::{UiLanguage, language_display_name_i18n, tr};
 use crate::icon::generate_rgba_icon;
 use crate::ipc::{IpcServerHandle, IpcUiEvent, is_wayland_session};
 use crate::settings::{
-    AppSettings, DEFAULT_REPO_URL, InjectionMethod, ModelCatalogItem, Theme, TypingMode,
+    AppSettings, DEFAULT_REPO_URL, InjectionMethod, ModelCatalogItem, Theme, TypingMode, WorkMode,
     delete_model_from_disk, discover_models_for_settings, first_installed_model,
     inspect_local_tzf_file, validate_local_vad_file,
 };
@@ -718,6 +718,14 @@ fn restore_main_window() {
     });
 }
 
+fn work_mode_id(mode: WorkMode) -> &'static str {
+    match mode {
+        WorkMode::Dictation => "dictation",
+        WorkMode::Obs => "obs",
+        WorkMode::Both => "both",
+    }
+}
+
 fn parse_preset_hotkey(hotkey: &str) -> (ModifiersState, KeyCode) {
     match hotkey.trim() {
         "Alt+Shift+D" => (ModifiersState::ALT | ModifiersState::SHIFT, KeyCode::D),
@@ -1134,7 +1142,10 @@ pub fn App() -> Element {
         let eng = engine.clone();
         let rebuild = rebuild_tray.clone();
         let live_cfg = Arc::clone(&ctx.live_settings);
-        move |next: AppSettings| {
+        move |mut next: AppSettings| {
+            if next.work_mode.publishes_obs() {
+                next.obs_enabled = true;
+            }
             window().set_close_behavior(if next.close_to_tray {
                 WindowCloseBehaviour::WindowHides
             } else {
@@ -1539,6 +1550,14 @@ pub fn App() -> Element {
 
     let is_writing = cur_snap.status.is_writing_external();
     let is_testing = cur_snap.status == EngineStatus::Listening(SessionMode::TestPreviewOnly);
+    let main_active = is_writing
+        || (!cur_settings.work_mode.writes_to_window() && is_testing);
+    let start_session_mode = if cur_settings.work_mode.writes_to_window() {
+        SessionMode::WriteExternal
+    } else {
+        SessionMode::TestPreviewOnly
+    };
+    let obs_enabled_effective = cur_settings.obs_server_enabled();
     let is_loading = matches!(cur_snap.status, EngineStatus::LoadingModel(_));
     let is_downloading = dl_progress.read().is_some();
 
@@ -1576,6 +1595,11 @@ pub fn App() -> Element {
         SelectOption::new("4", s.beam_4),
         SelectOption::new("6", s.beam_6),
     ];
+
+    let work_mode_options: Vec<SelectOption> = WorkMode::ALL
+        .iter()
+        .map(|mode| SelectOption::new(work_mode_id(*mode), mode.label(ui_lang)))
+        .collect();
 
     let typing_mode_options = vec![
         SelectOption::new("commit", TypingMode::CommittedPhrases.label(ui_lang)),
@@ -1660,7 +1684,7 @@ pub fn App() -> Element {
                             (NavTab::Studio, s.nav_studio, if is_writing { Some((s.badge_live, true)) } else { None }),
                             (NavTab::Recognition, s.nav_models, if downloaded_count == 0 { Some((s.badge_setup, false)) } else { None }),
                             (NavTab::Microphone, s.nav_microphone, None),
-                            (NavTab::Obs, s.nav_obs, if cur_settings.obs_enabled && obs_status.running { Some(("ON", true)) } else { None }),
+                            (NavTab::Obs, s.nav_obs, if obs_enabled_effective && obs_status.running { Some(("ON", true)) } else { None }),
                             (NavTab::Themes, s.nav_themes, None),
                             (NavTab::WritingAndTray, s.nav_writing, None),
                             (NavTab::About, s.nav_about, None),
@@ -1759,7 +1783,7 @@ pub fn App() -> Element {
                         if is_wayland {
                             div { class: "text-[11px] truncate {subtle_txt}",
                                 "{s.sidebar_cli_prefix} "
-                                span { dir: "ltr", class: "font-mono", "tinyasr-gui --toggle" }
+                                span { dir: "ltr", class: "font-mono", "tinyasr-gui-dictate --toggle" }
                             }
                         } else if cur_settings.global_hotkey_enabled {
                             div { class: "text-[11px] truncate {subtle_txt}",
@@ -2104,7 +2128,7 @@ pub fn App() -> Element {
                                     button {
                                         r#type: "button",
                                         disabled: is_loading,
-                                        class: if is_writing {
+                                        class: if main_active {
                                             "rounded-lg bg-red-600 hover:bg-red-500 px-4 py-2.5 text-xs font-semibold text-white flex items-center gap-2 cursor-pointer transition-colors duration-150"
                                         } else if !has_model_ready {
                                             "rounded-lg bg-amber-500 hover:bg-amber-400 px-4 py-2.5 text-xs font-semibold text-zinc-950 flex items-center gap-2 cursor-pointer transition-colors duration-150"
@@ -2114,26 +2138,29 @@ pub fn App() -> Element {
                                         onclick: {
                                             let eng = engine.clone();
                                             move |_| {
-                                                if is_writing {
+                                                if main_active {
                                                     eng.send(EngineCommand::Stop);
                                                 } else if !has_model_ready {
                                                     active_tab.set(NavTab::Recognition);
                                                 } else {
-                                                    if settings.read().hide_on_start_writing {
+                                                    let s_now = settings.read().clone();
+                                                    if s_now.work_mode.writes_to_window()
+                                                        && s_now.hide_on_start_writing
+                                                    {
                                                         window().set_visible(false);
                                                     }
-                                                    eng.send(EngineCommand::Start(SessionMode::WriteExternal));
+                                                    eng.send(EngineCommand::Start(start_session_mode));
                                                 }
                                             }
                                         },
                                         span {
-                                            class: if is_writing {
+                                            class: if main_active {
                                                 "h-2 w-2 rounded-[2px] bg-white"
                                             } else {
                                                 "h-2 w-2 rounded-full bg-current"
                                             }
                                         }
-                                        if is_writing {
+                                        if main_active {
                                             "{s.btn_stop_writing}"
                                         } else if is_loading {
                                             "{s.btn_loading_model}"
@@ -2890,16 +2917,16 @@ pub fn App() -> Element {
                                     p { class: "text-xs {muted_txt} mt-0.5", "{s.obs_enable_desc}" }
                                 }
                                 span {
-                                    class: if cur_settings.obs_enabled && obs_status.running {
+                                    class: if obs_enabled_effective && obs_status.running {
                                         "rounded-md bg-teal-500/15 px-2.5 py-1 text-[11px] font-medium text-teal-400"
-                                    } else if cur_settings.obs_enabled {
+                                    } else if obs_enabled_effective {
                                         "rounded-md bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-400"
                                     } else {
                                         "rounded-md bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-400"
                                     },
-                                    if cur_settings.obs_enabled && obs_status.running {
+                                    if obs_enabled_effective && obs_status.running {
                                         "ON — 127.0.0.1:{cur_settings.obs_port}"
-                                    } else if cur_settings.obs_enabled {
+                                    } else if obs_enabled_effective {
                                         "{s.obs_status_starting}"
                                     } else {
                                         "{s.obs_status_off}"
@@ -2912,12 +2939,12 @@ pub fn App() -> Element {
                                     div {
                                         div { class: "text-xs font-medium", "{s.obs_enable_title}" }
                                         div {
-                                            class: if obs_status.error.is_some() && cur_settings.obs_enabled {
+                                            class: if obs_status.error.is_some() && obs_enabled_effective {
                                                 "text-xs text-rose-400 break-all select-text"
                                             } else {
                                                 "text-xs {muted_txt}"
                                             },
-                                            if !cur_settings.obs_enabled {
+                                            if !obs_enabled_effective {
                                                 "{s.obs_status_off}"
                                             } else if let Some(err) = obs_status.error.clone() {
                                                 "{err}"
@@ -2931,12 +2958,17 @@ pub fn App() -> Element {
                                     input {
                                         r#type: "checkbox",
                                         class: "h-4 w-4 accent-teal-500 cursor-pointer",
-                                        checked: cur_settings.obs_enabled,
+                                        checked: obs_enabled_effective,
                                         onchange: {
                                             let mut apply = apply_settings.clone();
                                             move |ev| {
                                                 let mut next = settings.read().clone();
                                                 next.obs_enabled = ev.checked();
+                                                if !ev.checked()
+                                                    && next.work_mode.publishes_obs()
+                                                {
+                                                    next.work_mode = WorkMode::Dictation;
+                                                }
                                                 apply(next);
                                             }
                                         },
@@ -3060,6 +3092,36 @@ pub fn App() -> Element {
                             p { class: "text-xs {muted_txt} mb-5", "{s.writing_desc}" }
 
                             div { class: "space-y-4",
+                                div { class: "space-y-1.5",
+                                    label { class: "block text-xs font-medium", "{s.work_mode_label}" }
+                                    CustomSelect {
+                                        options: work_mode_options,
+                                        value: work_mode_id(cur_settings.work_mode).to_string(),
+                                        dark: dark,
+                                        is_rtl: is_rtl,
+                                        placeholder: s.select_placeholder.to_string(),
+                                        empty_label: s.no_options.to_string(),
+                                        on_change: {
+                                            let mut apply = apply_settings.clone();
+                                            move |val: String| {
+                                                let mut next = settings.read().clone();
+                                                next.work_mode = match val.as_str() {
+                                                    "obs" => WorkMode::Obs,
+                                                    "both" => WorkMode::Both,
+                                                    _ => WorkMode::Dictation,
+                                                };
+                                                if next.work_mode.publishes_obs() {
+                                                    next.obs_enabled = true;
+                                                }
+                                                apply(next);
+                                            }
+                                        },
+                                    }
+                                    div { class: "text-[11px] leading-relaxed {muted_txt}",
+                                        "{cur_settings.work_mode.description(ui_lang)}"
+                                    }
+                                }
+
                                 div { class: "space-y-1.5",
                                     label { class: "block text-xs font-medium", "{s.typing_mode_label}" }
                                     CustomSelect {
@@ -3279,7 +3341,7 @@ pub fn App() -> Element {
                                                 class: "{btn_secondary}",
                                                 onclick: move |_| {
                                                     if let Ok(mut cb) = arboard::Clipboard::new()
-                                                        && cb.set_text("tinyasr-gui --toggle").is_ok()
+                                                        && cb.set_text("tinyasr-gui-dictate --toggle").is_ok()
                                                     {
                                                         let l = settings.read().ui_lang;
                                                         toast_msg.set(Some(tr(l).toast_cmd_copied.to_string()));
@@ -3296,9 +3358,9 @@ pub fn App() -> Element {
                                             } else {
                                                 "rounded-md border border-zinc-200 bg-white p-2.5 font-mono text-[11px] text-zinc-700 space-y-1 select-text"
                                             },
-                                            div { "niri:     F9 {{ spawn \"tinyasr-gui\" \"--toggle\"; }}" }
-                                            div { "Hyprland: bind = , F9, exec, tinyasr-gui --toggle" }
-                                            div { "Sway:     bindsym F9 exec tinyasr-gui --toggle" }
+                                            div { "niri:     F9 {{ spawn \"tinyasr-gui-dictate\" \"--toggle\"; }}" }
+                                            div { "Hyprland: bind = , F9, exec, tinyasr-gui-dictate --toggle" }
+                                            div { "Sway:     bindsym F9 exec tinyasr-gui-dictate --toggle" }
                                         }
                                     }
                                 } else if cur_settings.global_hotkey_enabled {
