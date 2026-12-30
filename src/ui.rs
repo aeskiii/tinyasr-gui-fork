@@ -846,7 +846,7 @@ pub fn App() -> Element {
                 Action::SelectModel(model_file) => {
                     let mut next = settings.read().clone();
                     next.model_file = model_file;
-                    next.language = "auto".to_string();
+                    next.normalize_language();
                     let _ = next.save();
                     if let Ok(mut live) = live_menu.write() {
                         *live = next.clone();
@@ -1032,6 +1032,7 @@ pub fn App() -> Element {
     let cur_settings = settings.read().clone();
     let cur_snap: EngineSnapshot = snap.read().clone();
     let cur_models = models.read().clone();
+    let obs_status = engine.obs.status();
     let ui_lang = cur_settings.ui_lang;
     let is_rtl = ui_lang.is_rtl();
     let s = tr(ui_lang);
@@ -1077,7 +1078,7 @@ pub fn App() -> Element {
                         next.custom_model_paths.insert(0, path_str.clone());
                     }
                     next.model_file = path_str;
-                    next.language = "auto".to_string();
+                    next.normalize_language();
                     let lang = next.ui_lang;
                     let vad_ok = next.has_vad_available();
                     let mut apply_fn = apply.clone();
@@ -1145,6 +1146,7 @@ pub fn App() -> Element {
                                 && let Some(first) = first_installed_model(&next)
                             {
                                 next.model_file = first;
+                                next.normalize_language();
                             }
                             let lang = next.ui_lang;
                             apply_done(next);
@@ -1176,6 +1178,7 @@ pub fn App() -> Element {
                         && let Some(first) = first_installed_model(&next)
                     {
                         next.model_file = first;
+                        next.normalize_language();
                     }
                     apply_done(next);
                 }
@@ -1222,6 +1225,7 @@ pub fn App() -> Element {
                             && let Some(first) = first_installed_model(&next)
                         {
                             next.model_file = first;
+                            next.normalize_language();
                         }
                         let l = next.ui_lang;
                         apply_done(next);
@@ -1283,7 +1287,7 @@ pub fn App() -> Element {
                     Ok(()) => {
                         let mut next = settings.read().clone();
                         next.model_file = model_file.clone();
-                        next.language = "auto".to_string();
+                        next.normalize_language();
                         let l = next.ui_lang;
                         apply_done(next);
                         let msg = match l {
@@ -1458,7 +1462,8 @@ pub fn App() -> Element {
             .iter()
             .find(|m| m.file == cur_settings.model_file)
             .map(|m| m.langs.clone())
-            .unwrap_or_default()
+            .filter(|langs| !langs.is_empty())
+            .unwrap_or_else(|| cur_settings.selected_model_langs())
     };
 
     let mut mic_options = vec![SelectOption::new("", s.input_sys_default)];
@@ -1466,14 +1471,9 @@ pub fn App() -> Element {
         mic_options.push(SelectOption::new(&m.id, &m.label));
     }
 
-    let mut lang_options = vec![SelectOption::new(
-        "auto",
-        if model_langs.is_empty() {
-            s.auto_detect_all.to_string()
-        } else {
-            format!("{} ({})", s.auto_detect_all, model_langs.join(", "))
-        },
-    )];
+    // tinyasr recognizes exactly ONE language per session (it never auto-detects between
+    // model languages by itself), so only offer real language codes declared by the model.
+    let mut lang_options = Vec::new();
     for code in &model_langs {
         lang_options.push(SelectOption::new(
             code,
@@ -2614,7 +2614,7 @@ pub fn App() -> Element {
                                                                 move |_| {
                                                                     let mut next = settings.read().clone();
                                                                     next.model_file = file.clone();
-                                                                    next.language = "auto".to_string();
+                                                                    next.normalize_language();
                                                                     apply(next);
                                                                 }
                                                             },
@@ -2642,7 +2642,7 @@ pub fn App() -> Element {
                                                                     }
                                                                     if next.model_file == file {
                                                                         next.model_file = first_installed_model(&next).unwrap_or_default();
-                                                                        next.language = "auto".to_string();
+                                                                        next.normalize_language();
                                                                     }
                                                                     apply(next);
                                                                 }
@@ -2777,6 +2777,87 @@ pub fn App() -> Element {
                                         },
                                     }
                                 }
+                            }
+                        }
+
+                        // OBS Studio Subtitles Server (local HTTP + SSE for Browser Source)
+                        div { class: "{panel_cls}",
+                            h3 { class: "text-base font-semibold mb-1", "{s.obs_title}" }
+                            p { class: "text-xs {muted_txt} mb-4", "{s.obs_enable_desc}" }
+
+                            div { class: "space-y-4",
+                                label { class: "flex items-center justify-between gap-3 rounded-lg border {divider_cls} p-3 cursor-pointer",
+                                    div {
+                                        div { class: "text-xs font-medium", "{s.obs_enable_title}" }
+                                        div {
+                                            class: if obs_status.error.is_some() && cur_settings.obs_enabled {
+                                                "text-xs text-rose-400 break-all select-text"
+                                            } else {
+                                                "text-xs {muted_txt}"
+                                            },
+                                            if !cur_settings.obs_enabled {
+                                                "{s.obs_status_off}"
+                                            } else if let Some(err) = obs_status.error.clone() {
+                                                "{err}"
+                                            } else if obs_status.running {
+                                                "ON — 127.0.0.1:{cur_settings.obs_port}"
+                                            } else {
+                                                "{s.obs_status_starting}"
+                                            }
+                                        }
+                                    }
+                                    input {
+                                        r#type: "checkbox",
+                                        class: "h-4 w-4 accent-teal-500 cursor-pointer",
+                                        checked: cur_settings.obs_enabled,
+                                        onchange: {
+                                            let mut apply = apply_settings.clone();
+                                            move |ev| {
+                                                let mut next = settings.read().clone();
+                                                next.obs_enabled = ev.checked();
+                                                apply(next);
+                                            }
+                                        },
+                                    }
+                                }
+
+                                div { class: "grid grid-cols-1 md:grid-cols-2 gap-4",
+                                    div { class: "space-y-1.5",
+                                        label { class: "block text-xs font-medium", "{s.obs_port_label}" }
+                                        input {
+                                            r#type: "number",
+                                            min: "1024",
+                                            max: "65535",
+                                            step: "1",
+                                            dir: "ltr",
+                                            class: "{input_cls} font-mono text-xs",
+                                            value: "{cur_settings.obs_port}",
+                                            onchange: {
+                                                let mut apply = apply_settings.clone();
+                                                move |ev| {
+                                                    if let Ok(port) = ev.value().trim().parse::<u16>() {
+                                                        let mut next = settings.read().clone();
+                                                        let port = port.clamp(1024, 65535);
+                                                        if next.obs_port != port {
+                                                            next.obs_port = port;
+                                                            apply(next);
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                        }
+                                    }
+                                    div { class: "space-y-1.5",
+                                        label { class: "block text-xs font-medium", "{s.obs_url_label}" }
+                                        div {
+                                            dir: "ltr",
+                                            class: "rounded-lg border {divider_cls} px-3 py-2 font-mono text-xs select-text truncate",
+                                            "http://127.0.0.1:{cur_settings.obs_port}/"
+                                        }
+                                    }
+                                }
+
+                                p { class: "text-xs {subtle_txt}", "{s.obs_hint}" }
                             }
                         }
                     },

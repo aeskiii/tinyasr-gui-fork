@@ -6,6 +6,17 @@
 
 ---
 
+## Fork Additions (`aeskiii/tinyasr-gui-obs`)
+
+- **OBS Studio Subtitles Server**: a lightweight local HTTP + Server-Sent Events server runs in a background thread and serves an embedded transparent overlay page for an OBS Browser Source:
+  - Browser Source URL: `http://127.0.0.1:8766/` (configurable in **Models & Languages → OBS Studio subtitles**).
+  - `GET /` — transparent, bottom-aligned subtitle page (white text with black outline, max 2 lines, auto-hides after 5 seconds of silence).
+  - `GET /events` — SSE stream of `{ "partial": "...", "final": "...", "timestamp": ... }` events.
+  - `GET /health` — JSON health check.
+- **Fixed recognition language selection**: `tinyasr` recognizes exactly one language per session and does not auto-detect between model languages. The old `"auto"` setting silently fell back to the model's first language (English for `en-ru-uk.tzf`); the fork defaults to `ru` when the model supports it, shows only real model languages, persists the choice, and returns an explicit error for missing/unsupported languages.
+
+---
+
 ## Key Capabilities
 
 - **100% On-Device Inference**: Speech recognition runs locally on CPU using quantized `int4`/`int8` Zipformer2 SIMD inference and neural Silero VAD. No audio leaves your machine.

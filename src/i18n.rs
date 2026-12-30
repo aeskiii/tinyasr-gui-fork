@@ -154,7 +154,6 @@ pub struct Strings {
     pub rec_lang_label: &'static str,
     pub rec_lang_placeholder: &'static str,
     pub rec_lang_hint: &'static str,
-    pub auto_detect_all: &'static str,
     pub beam_label: &'static str,
     pub beam_1: &'static str,
     pub beam_2: &'static str,
@@ -164,6 +163,16 @@ pub struct Strings {
     pub threads_unit: &'static str,
     pub low_cpu_title: &'static str,
     pub low_cpu_desc: &'static str,
+
+    // OBS Studio Subtitles Server
+    pub obs_title: &'static str,
+    pub obs_enable_title: &'static str,
+    pub obs_enable_desc: &'static str,
+    pub obs_port_label: &'static str,
+    pub obs_url_label: &'static str,
+    pub obs_hint: &'static str,
+    pub obs_status_starting: &'static str,
+    pub obs_status_off: &'static str,
 
     // Writing & Tray Tab
     pub writing_title: &'static str,
@@ -358,8 +367,7 @@ pub const EN_STRINGS: Strings = Strings {
     decoder_title: "Language & decoder",
     rec_lang_label: "Recognition language",
     rec_lang_placeholder: "Select a model first…",
-    rec_lang_hint: "Choosing a fixed language skips multilingual comparison and reduces latency.",
-    auto_detect_all: "Auto-detect model languages",
+    rec_lang_hint: "tinyasr recognizes exactly one language per session; the selected code is passed to the engine on every recording.",
     beam_label: "Beam width",
     beam_1: "1 — Greedy (fastest)",
     beam_2: "2 — Fast beam",
@@ -369,6 +377,15 @@ pub const EN_STRINGS: Strings = Strings {
     threads_unit: "threads",
     low_cpu_title: "Low-power mode",
     low_cpu_desc: "Reduces mid-sentence re-decoding and uses greedy search until pauses.",
+
+    obs_title: "OBS Studio subtitles (Browser Source)",
+    obs_enable_title: "OBS Subtitles Server: ON/OFF",
+    obs_enable_desc: "Serve live partial and final transcripts on localhost via HTTP + SSE for an OBS Browser Source",
+    obs_port_label: "HTTP port (127.0.0.1)",
+    obs_url_label: "Browser Source URL:",
+    obs_hint: "In OBS: Sources → + → Browser → paste the URL above. The page has a transparent background, white text with a black outline, bottom alignment, two-line limit and auto-hides after 5 seconds of silence.",
+    obs_status_starting: "Starting server…",
+    obs_status_off: "Server is off",
 
     writing_title: "Dictation & system tray",
     writing_desc: "Configure how recognized text is typed into focused applications and how the window behaves.",
@@ -559,8 +576,7 @@ pub const FA_STRINGS: Strings = Strings {
     decoder_title: "تنظیمات زبان و رمزگشا",
     rec_lang_label: "زبان تشخیص گفتار",
     rec_lang_placeholder: "ابتدا یک مدل انتخاب کنید…",
-    rec_lang_hint: "انتخاب یک زبان مشخص (به‌جای تشخیص خودکار) سرعت پردازش را افزایش می‌دهد.",
-    auto_detect_all: "تشخیص خودکار بین زبان‌های مدل",
+    rec_lang_hint: "موتور tinyasr در هر نشست فقط یک زبان را تشخیص می‌دهد؛ زبان انتخاب‌شده در هر ضبط به موتور ارسال می‌شود.",
     beam_label: "پهنای جست‌وجو (Beam width)",
     beam_1: "1 — حریصانه (سریع‌ترین)",
     beam_2: "2 — جست‌وجوی سریع",
@@ -570,6 +586,15 @@ pub const FA_STRINGS: Strings = Strings {
     threads_unit: "رشته",
     low_cpu_title: "حالت کم‌مصرف پردازنده",
     low_cpu_desc: "کاهش پردازش‌های میانی جمله برای مصرف کمتر باتری و CPU.",
+
+    obs_title: "زیرنویس OBS Studio (منبع مرورگر)",
+    obs_enable_title: "سرور زیرنویس OBS: روشن/خاموش",
+    obs_enable_desc: "ارسال زنده متن میانی و نهایی روی localhost با HTTP + SSE برای Browser Source در OBS",
+    obs_port_label: "پورت HTTP (127.0.0.1)",
+    obs_url_label: "نشانی Browser Source:",
+    obs_hint: "در OBS: Sources → + → Browser → نشانی بالا را وارد کنید. صفحه پس‌زمینه شفاف، متن سفید با حاشیه مشکی، چسبیده به پایین، حداکثر دو خط و پنهان‌شدن خودکار پس از ۵ ثانیه سکوت دارد.",
+    obs_status_starting: "در حال راه‌اندازی سرور…",
+    obs_status_off: "سرور خاموش است",
 
     writing_title: "نحوه تایپ متن و سینی سیستم",
     writing_desc: "روش ارسال متن به برنامه‌های دیگر و رفتار پنجره هنگام بسته شدن را مشخص کنید.",
@@ -676,7 +701,7 @@ pub fn model_catalog_title(file: &str, ui_lang: UiLanguage) -> Option<&'static s
 
 pub fn language_display_name_i18n(code: &str, ui_lang: UiLanguage) -> String {
     if code.eq_ignore_ascii_case("auto") || code.is_empty() {
-        return tr(ui_lang).auto_detect_all.to_string();
+        return "—".to_string();
     }
     let lower = code.to_ascii_lowercase();
     let (base, sub) = match lower.split_once('-') {
@@ -792,13 +817,7 @@ mod tests {
             language_display_name_i18n("uz-Cyrl", UiLanguage::Fa),
             "ازبکی — سیریلیک"
         );
-        assert_eq!(
-            language_display_name_i18n("auto", UiLanguage::En),
-            EN_STRINGS.auto_detect_all
-        );
-        assert_eq!(
-            language_display_name_i18n("", UiLanguage::Fa),
-            FA_STRINGS.auto_detect_all
-        );
+        assert_eq!(language_display_name_i18n("auto", UiLanguage::En), "—");
+        assert_eq!(language_display_name_i18n("", UiLanguage::Fa), "—");
     }
 }

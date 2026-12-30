@@ -9,6 +9,7 @@ mod engine;
 mod i18n;
 mod icon;
 mod ipc;
+mod obs;
 mod settings;
 mod typer;
 mod ui;

@@ -1,4 +1,5 @@
 use crate::audio::{LiveAudioParams, start_mic_capture};
+use crate::obs::{ObsServerHandle, SubtitlesHub};
 use crate::settings::AppSettings;
 use crate::typer::{ActiveWindowInfo, DictationInjector, format_words};
 use anyhow::{Context, Result, anyhow};
@@ -98,6 +99,7 @@ pub struct EngineHandle {
     cmd_tx: Arc<Mutex<Sender<EngineCommand>>>,
     pub snapshot: Arc<RwLock<EngineSnapshot>>,
     pub audio_params: Arc<LiveAudioParams>,
+    pub obs: ObsServerHandle,
 }
 
 impl EngineHandle {
@@ -106,6 +108,8 @@ impl EngineHandle {
         let snapshot = Arc::new(RwLock::new(EngineSnapshot::default()));
         let audio_params =
             LiveAudioParams::new(initial_settings.mic_gain, initial_settings.noise_gate_db);
+        let obs = ObsServerHandle::spawn(initial_settings.obs_enabled, initial_settings.obs_port);
+        let obs_worker = obs.clone();
 
         let snap_clone = Arc::clone(&snapshot);
         let audio_clone = Arc::clone(&audio_params);
@@ -114,7 +118,13 @@ impl EngineHandle {
         thread::Builder::new()
             .name("tinyasr-engine".into())
             .spawn(move || {
-                engine_worker_loop(cmd_rx, initial_settings, snap_clone, audio_clone);
+                engine_worker_loop(
+                    cmd_rx,
+                    initial_settings,
+                    snap_clone,
+                    audio_clone,
+                    obs_worker,
+                );
             })
             .expect("failed to spawn tinyasr-engine thread");
 
@@ -122,6 +132,7 @@ impl EngineHandle {
             cmd_tx: Arc::new(Mutex::new(cmd_tx)),
             snapshot,
             audio_params,
+            obs,
         };
         if has_model {
             let _ = handle.send(EngineCommand::PreloadModel);
@@ -243,9 +254,11 @@ fn engine_worker_loop(
     mut settings: AppSettings,
     snapshot: Arc<RwLock<EngineSnapshot>>,
     audio_params: Arc<LiveAudioParams>,
+    obs: ObsServerHandle,
 ) {
     let mut cached_models: Option<(LoadedModelKey, tinyasr::Models)> = None;
     let mut injector = DictationInjector::new();
+    let obs_hub = obs.hub();
 
     loop {
         let cmd = match cmd_rx.recv_timeout(Duration::from_millis(350)) {
@@ -271,6 +284,7 @@ fn engine_worker_loop(
                         s.model_langs.clear();
                         s.status = EngineStatus::NoModelInstalled;
                     }
+                    obs_hub.clear();
                 } else if let Err(err) =
                     ensure_models_loaded(&mut cached_models, &settings, &snapshot)
                     && let Ok(mut s) = snapshot.write()
@@ -306,14 +320,22 @@ fn engine_worker_loop(
                     s.partial_open.clear();
                     s.partial_tail.clear();
                 }
+                publish_obs_snapshot(&obs_hub, &snapshot);
             }
             EngineCommand::UpdateSettings(new_settings) => {
-                let new_settings = *new_settings;
+                let mut new_settings = *new_settings;
                 let model_changed = new_settings.model_file != settings.model_file
                     || new_settings.threads != settings.threads
                     || new_settings.custom_models_dir != settings.custom_models_dir
                     || new_settings.custom_vad_path != settings.custom_vad_path;
+                if model_changed
+                    || new_settings.language.trim().is_empty()
+                    || new_settings.language.eq_ignore_ascii_case("auto")
+                {
+                    new_settings.normalize_language();
+                }
                 audio_params.set_gain_and_gate(new_settings.mic_gain, new_settings.noise_gate_db);
+                obs.configure(new_settings.obs_enabled, new_settings.obs_port);
                 settings = new_settings;
                 if !settings.has_selected_model_on_disk() {
                     cached_models = None;
@@ -322,6 +344,7 @@ fn engine_worker_loop(
                         s.model_langs.clear();
                         s.status = EngineStatus::NoModelInstalled;
                     }
+                    obs_hub.clear();
                 } else if (model_changed || cached_models.is_none())
                     && let Err(err) = ensure_models_loaded(&mut cached_models, &settings, &snapshot)
                     && let Ok(mut s) = snapshot.write()
@@ -336,6 +359,7 @@ fn engine_worker_loop(
                     s.partial_tail.clear();
                     s.words_written_count = 0;
                 }
+                publish_obs_snapshot(&obs_hub, &snapshot);
             }
             EngineCommand::Shutdown => break,
         }
@@ -357,6 +381,7 @@ fn engine_worker_loop(
                 &snapshot,
                 &audio_params,
                 &mut injector,
+                &obs_hub,
             ) {
                 Ok(LoopExit::Stopped) => {
                     if let Ok(mut s) = snapshot.write() {
@@ -364,24 +389,65 @@ fn engine_worker_loop(
                         s.partial_open.clear();
                         s.partial_tail.clear();
                     }
+                    publish_obs_snapshot(&obs_hub, &snapshot);
                 }
                 Ok(LoopExit::Restart(new_mode)) => {
                     next_start = Some(new_mode);
                 }
-                Ok(LoopExit::Shutdown) => return,
+                Ok(LoopExit::Shutdown) => {
+                    obs.shutdown();
+                    return;
+                }
                 Err(err) => {
                     if let Ok(mut s) = snapshot.write() {
                         s.status = EngineStatus::Error(err.to_string());
                         s.partial_open.clear();
                         s.partial_tail.clear();
                     }
+                    publish_obs_snapshot(&obs_hub, &snapshot);
                 }
             }
         }
     }
+    obs.shutdown();
 }
 
 #[allow(clippy::too_many_arguments)]
+fn code_matches(a: &str, b: &str) -> bool {
+    a.len() == b.len()
+        && a.bytes().zip(b.bytes()).all(|(a, b)| {
+            a.eq_ignore_ascii_case(&b) || (matches!(a, b'-' | b'_') && matches!(b, b'-' | b'_'))
+        })
+}
+
+/// tinyasr recognizes in exactly one language per session (it has no built-in auto-detect;
+/// tinylid is a separate model not bundled with this GUI). Resolve the configured code to
+/// the model's canonical code instead of silently falling back to its first language.
+fn resolve_session_language(model_langs: &[&str], requested: &str) -> Result<String> {
+    let req = requested.trim();
+    if req.is_empty() || req.eq_ignore_ascii_case("auto") {
+        return Err(anyhow!(
+            "Recognition language is not selected. Choose one of: {}",
+            model_langs.join(", ")
+        ));
+    }
+    if let Some(found) = model_langs.iter().find(|m| code_matches(m, req)) {
+        return Ok((*found).to_string());
+    }
+    if let Some(found) = model_langs.iter().find(|m| {
+        m.split(['-', '_'])
+            .next()
+            .is_some_and(|base| code_matches(base, req))
+    }) {
+        return Ok((*found).to_string());
+    }
+    Err(anyhow!(
+        "Language '{}' is not supported by the loaded model. Supported: {}",
+        req,
+        model_langs.join(", ")
+    ))
+}
+
 fn run_active_session(
     models: &tinyasr::Models,
     mode: SessionMode,
@@ -390,7 +456,11 @@ fn run_active_session(
     snapshot: &Arc<RwLock<EngineSnapshot>>,
     audio_params: &Arc<LiveAudioParams>,
     injector: &mut DictationInjector,
+    obs_hub: &SubtitlesHub,
 ) -> Result<LoopExit> {
+    let model_langs = models.langs();
+    let session_lang = resolve_session_language(&model_langs, &settings.language)?;
+
     let (pcm_tx, pcm_rx) = mpsc::channel::<Vec<f32>>();
     audio_params.set_gain_and_gate(settings.mic_gain, settings.noise_gate_db);
 
@@ -399,26 +469,6 @@ fn run_active_session(
         Arc::clone(audio_params),
         Some(pcm_tx),
     )?;
-
-    let model_langs = models.langs();
-    let requested = settings
-        .language
-        .split(',')
-        .map(str::trim)
-        .find(|s| !s.is_empty() && !s.eq_ignore_ascii_case("auto"));
-    let session_lang = match requested {
-        Some(code)
-            if model_langs.iter().any(|m| {
-                m.eq_ignore_ascii_case(code)
-                    || m.split(['-', '_'])
-                        .next()
-                        .is_some_and(|base| base.eq_ignore_ascii_case(code))
-            }) =>
-        {
-            code.to_string()
-        }
-        _ => model_langs.first().copied().unwrap_or("en").to_string(),
-    };
 
     let opts = tinyasr::Options {
         clock: None,
@@ -440,6 +490,7 @@ fn run_active_session(
         s.partial_tail.clear();
         s.active_window = injector.active_window();
     }
+    publish_obs_snapshot(obs_hub, snapshot);
 
     if mode == SessionMode::WriteExternal {
         thread::sleep(Duration::from_millis(90));
@@ -464,6 +515,7 @@ fn run_active_session(
                         snapshot,
                         audio_params,
                         injector,
+                        obs_hub,
                         started_at,
                         exit_reason,
                     );
@@ -483,6 +535,7 @@ fn run_active_session(
                         snapshot,
                         audio_params,
                         injector,
+                        obs_hub,
                         started_at,
                         exit_reason,
                     );
@@ -499,6 +552,7 @@ fn run_active_session(
                             snapshot,
                             audio_params,
                             injector,
+                            obs_hub,
                             started_at,
                             exit_reason,
                         );
@@ -530,6 +584,7 @@ fn run_active_session(
                             snapshot,
                             audio_params,
                             injector,
+                            obs_hub,
                             started_at,
                             exit_reason,
                         );
@@ -554,6 +609,7 @@ fn run_active_session(
                         snapshot,
                         audio_params,
                         injector,
+                        obs_hub,
                         started_at,
                         exit_reason,
                     );
@@ -577,6 +633,7 @@ fn run_active_session(
                     settings,
                     snapshot,
                     injector,
+                    obs_hub,
                     started_at,
                 );
             }
@@ -602,6 +659,7 @@ fn run_active_session(
         snapshot,
         audio_params,
         injector,
+        obs_hub,
         started_at,
         exit_reason,
     )
@@ -617,6 +675,7 @@ fn finish_session(
     snapshot: &Arc<RwLock<EngineSnapshot>>,
     audio_params: &Arc<LiveAudioParams>,
     injector: &mut DictationInjector,
+    obs_hub: &SubtitlesHub,
     started_at: Instant,
     exit_reason: LoopExit,
 ) -> Result<LoopExit> {
@@ -637,10 +696,37 @@ fn finish_session(
         settings,
         snapshot,
         injector,
+        obs_hub,
         started_at,
     );
+    publish_obs_snapshot(obs_hub, snapshot);
     audio_params.set_gain_and_gate(settings.mic_gain, settings.noise_gate_db);
     Ok(exit_reason)
+}
+
+/// Push the latest partial + last two finalized lines to OBS subtitle subscribers.
+fn publish_obs_snapshot(obs_hub: &SubtitlesHub, snapshot: &Arc<RwLock<EngineSnapshot>>) {
+    let Ok(s) = snapshot.read() else {
+        return;
+    };
+    let partial = [s.partial_open.trim(), s.partial_tail.trim()]
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let final_text = s
+        .segments
+        .iter()
+        .rev()
+        .take(2)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .map(|seg| seg.text.trim())
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    obs_hub.publish(&partial, &final_text);
 }
 
 fn handle_asr_events(
@@ -650,12 +736,14 @@ fn handle_asr_events(
     settings: &AppSettings,
     snapshot: &Arc<RwLock<EngineSnapshot>>,
     injector: &mut DictationInjector,
+    obs_hub: &SubtitlesHub,
     started_at: Instant,
 ) {
     if events.is_empty() {
         return;
     }
 
+    let mut text_changed = false;
     for ev in events {
         match ev {
             tinyasr::Event::Partial { open, tail } => {
@@ -671,6 +759,7 @@ fn handle_asr_events(
                     s.partial_tail = tail_str;
                     s.active_lang = current_lang.to_string();
                 }
+                text_changed = true;
             }
             tinyasr::Event::Commit(words) => {
                 let text = format_words(words, settings.strip_trailing_period);
@@ -701,6 +790,7 @@ fn handle_asr_events(
                         s.segments.drain(..drop_n);
                     }
                 }
+                text_changed = true;
             }
             tinyasr::Event::Replace(words) => {
                 let text = format_words(words, settings.strip_trailing_period);
@@ -718,6 +808,7 @@ fn handle_asr_events(
                         timestamp_label: stamp,
                     }];
                 }
+                text_changed = true;
             }
             tinyasr::Event::Eou { p, .. } => {
                 if let Ok(mut s) = snapshot.write() {
@@ -725,6 +816,9 @@ fn handle_asr_events(
                 }
             }
         }
+    }
+    if text_changed {
+        publish_obs_snapshot(obs_hub, snapshot);
     }
 }
 

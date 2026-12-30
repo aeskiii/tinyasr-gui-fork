@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TinyASR Subtitles</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent !important;
+    overflow: hidden;
+  }
+  body {
+    font-family: "Inter", "Segoe UI", "Roboto", "Arial", system-ui, sans-serif;
+  }
+  #wrap {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 2.5vh 3vw 5vh;
+    box-sizing: border-box;
+    pointer-events: none;
+    background: transparent;
+  }
+  #subs {
+    max-width: 94vw;
+    color: #ffffff;
+    font-size: clamp(26px, 4.6vw, 64px);
+    font-weight: 800;
+    line-height: 1.22;
+    letter-spacing: 0.01em;
+    text-align: center;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    padding: 0.08em 0.18em;
+    -webkit-text-stroke: 3px #000000;
+    paint-order: stroke fill;
+    text-shadow:
+      0 2px 0 #000000,
+      0 -2px 0 #000000,
+      2px 0 0 #000000,
+      -2px 0 0 #000000,
+      2px 2px 0 #000000,
+      -2px 2px 0 #000000,
+      2px -2px 0 #000000,
+      -2px -2px 0 #000000,
+      0 4px 12px rgba(0, 0, 0, 0.85);
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 180ms ease, transform 180ms ease;
+  }
+  #subs.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="subs" aria-live="polite"></div>
+</div>
+<script>
+(function () {
+  const subs = document.getElementById("subs");
+  const HIDE_AFTER_MS = 5000;
+  let hideTimer = null;
+
+  function linesFrom(data) {
+    const finals = String(data && data.final || "")
+      .split(/\n+/)
+      .map(function (s) { return s.trim(); })
+      .filter(Boolean);
+    const partial = String(data && data.partial || "").trim();
+
+    if (partial) {
+      // While speaking: last finalized line + live partial line = at most 2 lines.
+      const out = finals.length ? [finals[finals.length - 1]] : [];
+      out.push(partial);
+      return out.slice(-2);
+    }
+    return finals.slice(-2);
+  }
+
+  function render(data) {
+    const lines = linesFrom(data);
+    if (!lines.length) {
+      subs.classList.remove("visible");
+      subs.textContent = "";
+      if (hideTimer) {
+        clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+      return;
+    }
+
+    subs.textContent = lines.join("\n");
+    subs.classList.add("visible");
+
+    if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = setTimeout(function () {
+      subs.classList.remove("visible");
+      hideTimer = null;
+    }, HIDE_AFTER_MS);
+  }
+
+  function connect() {
+    let es;
+    try {
+      es = new EventSource("/events");
+    } catch (e) {
+      setTimeout(connect, 1500);
+      return;
+    }
+    es.onmessage = function (ev) {
+      try {
+        render(JSON.parse(ev.data));
+      } catch (e) {
+        // Ignore malformed events; keep the stream alive.
+      }
+    };
+    es.onerror = function () {
+      // EventSource reconnects automatically; recreate if it was closed permanently.
+      if (es.readyState === EventSource.CLOSED) {
+        setTimeout(connect, 1500);
+      }
+    };
+  }
+
+  // Clear stale subtitles when OBS reloads the Browser Source.
+  render({ partial: "", final: "" });
+  connect();
+})();
+</script>
+</body>
+</html>

@@ -8,6 +8,35 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_REPO_URL: &str = "https://github.com/dkaraush/tinyasr";
+pub const DEFAULT_RECOGNITION_LANGUAGE: &str = "ru";
+// 8765 is intentionally avoided: the OpenCode Telegram notification bridge already uses it.
+pub const DEFAULT_OBS_PORT: u16 = 8766;
+
+/// Pick a working recognition language for a model from its language list.
+/// Prefers Russian (for the bundled en-ru-uk model), otherwise the first language the model declares.
+pub fn default_language_for_langs(langs: &[String]) -> String {
+    if let Some(ru) = langs.iter().find(|l| l.eq_ignore_ascii_case("ru")) {
+        return ru.clone();
+    }
+    langs
+        .first()
+        .cloned()
+        .unwrap_or_else(|| DEFAULT_RECOGNITION_LANGUAGE.to_string())
+}
+
+fn language_code_matches(model_code: &str, requested: &str) -> bool {
+    let same = |a: &str, b: &str| {
+        a.len() == b.len()
+            && a.bytes().zip(b.bytes()).all(|(a, b)| {
+                a.eq_ignore_ascii_case(&b) || (matches!(a, b'-' | b'_') && matches!(b, b'-' | b'_'))
+            })
+    };
+    same(model_code, requested)
+        || model_code
+            .split(['-', '_'])
+            .next()
+            .is_some_and(|base| same(base, requested))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TypingMode {
@@ -71,6 +100,10 @@ pub struct AppSettings {
     pub custom_model_paths: Vec<String>,
     pub custom_vad_path: String,
 
+    // OBS Studio Browser Source subtitles server (local HTTP + SSE)
+    pub obs_enabled: bool,
+    pub obs_port: u16,
+
     // Writing / Text Injection
     pub typing_mode: TypingMode,
     pub injection_method: InjectionMethod,
@@ -102,7 +135,7 @@ impl Default for AppSettings {
             mic_gain: 1.0,
             noise_gate_db: -65.0,
             model_file: String::new(),
-            language: "auto".to_string(),
+            language: DEFAULT_RECOGNITION_LANGUAGE.to_string(),
             beam_size: tinyasr::DEFAULT_BEAM,
             threads: default_threads,
             low_cpu: false,
@@ -110,6 +143,8 @@ impl Default for AppSettings {
             custom_models_dir: String::new(),
             custom_model_paths: Vec::new(),
             custom_vad_path: String::new(),
+            obs_enabled: false,
+            obs_port: DEFAULT_OBS_PORT,
             typing_mode: TypingMode::CommittedPhrases,
             injection_method: InjectionMethod::UnicodeKeysym,
             trailing_space: true,
@@ -153,6 +188,15 @@ impl AppSettings {
             if !parsed.model_file.is_empty() && parsed.resolve_asr_model_path().is_none() {
                 parsed.model_file = first_installed_model(&parsed).unwrap_or_default();
             }
+            // Migrate old default/empty port to our new default (8766) so we never squat on
+            // port 8765 used by the local opencode-telegram-notify service.
+            if parsed.obs_port == 0 || parsed.obs_port == 8765 {
+                parsed.obs_port = DEFAULT_OBS_PORT;
+            }
+            // Migrate legacy configs: tinyasr recognizes exactly ONE language per session and
+            // does not auto-detect by itself. The old "auto" value silently fell back to the
+            // model's first language (English for en-ru-uk). Pick a real model language instead.
+            parsed.normalize_language();
             return parsed;
         }
         Self::default()
@@ -228,6 +272,30 @@ impl AppSettings {
 
     pub fn has_selected_model_on_disk(&self) -> bool {
         self.resolve_asr_model_path().is_some() && self.resolve_vad_path().is_some()
+    }
+
+    /// Languages declared by the currently selected `.tzf` / `.tzf.gz` model header.
+    pub fn selected_model_langs(&self) -> Vec<String> {
+        self.resolve_asr_model_path()
+            .and_then(|p| inspect_local_tzf_file(&p).ok())
+            .map(|m| m.langs)
+            .unwrap_or_default()
+    }
+
+    /// Resolve the configured recognition language to a language actually present in the
+    /// selected model. Falls back to Russian when available, otherwise to the model's first language.
+    pub fn normalize_language(&mut self) {
+        let langs = self.selected_model_langs();
+        let requested = self.language.trim();
+        if let Some(found) = langs.iter().find(|code| {
+            !requested.is_empty()
+                && !requested.eq_ignore_ascii_case("auto")
+                && language_code_matches(code, requested)
+        }) {
+            self.language = found.clone();
+            return;
+        }
+        self.language = default_language_for_langs(&langs);
     }
 
     pub fn active_model_display_name(&self) -> String {
