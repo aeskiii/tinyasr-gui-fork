@@ -4763,7 +4763,7 @@ source = "git+https://github.com/dkaraush/tinyasr?rev=39021c53#39021c5372df3d311
 
 [[package]]
 name = "tinyasr-gui-dictate"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "arboard",

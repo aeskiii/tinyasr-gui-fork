@@ -1,6 +1,6 @@
 [package]
 name = "tinyasr-gui-dictate"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 authors = ["Hr-ArshA <https://github.com/Hr-ArshA>"]
 description = "Desktop voice dictation & OBS subtitles GUI powered by Rust, Tailwind CSS, and tinyasr."
