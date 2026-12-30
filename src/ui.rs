@@ -1783,7 +1783,7 @@ pub fn App() -> Element {
                         if is_wayland {
                             div { class: "text-[11px] truncate {subtle_txt}",
                                 "{s.sidebar_cli_prefix} "
-                                span { dir: "ltr", class: "font-mono", "tinyasr-gui-dictate --toggle" }
+                                span { dir: "ltr", class: "font-mono", "tinyasr-gui-fork --toggle" }
                             }
                         } else if cur_settings.global_hotkey_enabled {
                             div { class: "text-[11px] truncate {subtle_txt}",
@@ -3341,7 +3341,7 @@ pub fn App() -> Element {
                                                 class: "{btn_secondary}",
                                                 onclick: move |_| {
                                                     if let Ok(mut cb) = arboard::Clipboard::new()
-                                                        && cb.set_text("tinyasr-gui-dictate --toggle").is_ok()
+                                                        && cb.set_text("tinyasr-gui-fork --toggle").is_ok()
                                                     {
                                                         let l = settings.read().ui_lang;
                                                         toast_msg.set(Some(tr(l).toast_cmd_copied.to_string()));
@@ -3358,9 +3358,9 @@ pub fn App() -> Element {
                                             } else {
                                                 "rounded-md border border-zinc-200 bg-white p-2.5 font-mono text-[11px] text-zinc-700 space-y-1 select-text"
                                             },
-                                            div { "niri:     F9 {{ spawn \"tinyasr-gui-dictate\" \"--toggle\"; }}" }
-                                            div { "Hyprland: bind = , F9, exec, tinyasr-gui-dictate --toggle" }
-                                            div { "Sway:     bindsym F9 exec tinyasr-gui-dictate --toggle" }
+                                            div { "niri:     F9 {{ spawn \"tinyasr-gui-fork\" \"--toggle\"; }}" }
+                                            div { "Hyprland: bind = , F9, exec, tinyasr-gui-fork --toggle" }
+                                            div { "Sway:     bindsym F9 exec tinyasr-gui-fork --toggle" }
                                         }
                                     }
                                 } else if cur_settings.global_hotkey_enabled {

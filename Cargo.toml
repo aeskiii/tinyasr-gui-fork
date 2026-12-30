@@ -1,15 +1,15 @@
 [package]
-name = "tinyasr-gui-dictate"
+name = "tinyasr-gui-fork"
 version = "0.4.0"
 edition = "2024"
 authors = ["Hr-ArshA <https://github.com/Hr-ArshA>"]
-description = "Desktop voice dictation & OBS subtitles GUI powered by Rust, Tailwind CSS, and tinyasr."
-repository = "https://github.com/Hr-ArshA/tinyasr-gui"
+description = "Fork of tinyasr-gui with system-wide voice dictation and OBS live subtitles"
+repository = "https://github.com/aeskiii/tinyasr-gui-fork"
 license = "GPL-3.0-or-later"
-default-run = "tinyasr-gui-dictate"
+default-run = "tinyasr-gui-fork"
 
 [[bin]]
-name = "tinyasr-gui-dictate"
+name = "tinyasr-gui-fork"
 path = "src/main.rs"
 
 [dependencies]

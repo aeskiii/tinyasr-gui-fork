@@ -475,7 +475,7 @@ pub const EN_STRINGS: Strings = Strings {
     toast_copied: "Transcript copied to clipboard.",
     toast_mics_refreshed: "Audio input list updated.",
     toast_vad_ready: "Silero VAD is ready.",
-    toast_cmd_copied: "Copied `tinyasr-gui-dictate --toggle` to clipboard.",
+    toast_cmd_copied: "Copied `tinyasr-gui-fork --toggle` to clipboard.",
 
     update_available_title: "Update available",
     update_now: "Update & restart",
@@ -704,7 +704,7 @@ pub const FA_STRINGS: Strings = Strings {
     toast_copied: "متن در کلیپ‌بورد کپی شد.",
     toast_mics_refreshed: "لیست میکروفون‌ها به‌روزرسانی شد.",
     toast_vad_ready: "مدل Silero VAD آماده استفاده است.",
-    toast_cmd_copied: "دستور `tinyasr-gui-dictate --toggle` در کلیپ‌بورد کپی شد.",
+    toast_cmd_copied: "دستور `tinyasr-gui-fork --toggle` در کلیپ‌بورد کپی شد.",
 
     update_available_title: "نسخه جدید موجود است",
     update_now: "به‌روزرسانی و راه‌اندازی مجدد",

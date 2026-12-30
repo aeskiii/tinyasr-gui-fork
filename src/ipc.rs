@@ -85,7 +85,7 @@ where
     let flag = first.as_ref();
     if iter.next().is_some() {
         return Err(anyhow!(
-            "Unexpected extra argument(s). Run `tinyasr-gui-dictate --help` for usage."
+            "Unexpected extra argument(s). Run `tinyasr-gui-fork --help` for usage."
         ));
     }
     match flag {
@@ -98,7 +98,7 @@ where
         "--help" | "-h" => Ok(CliAction::Help),
         "--version" | "-V" => Ok(CliAction::Version),
         other => Err(anyhow!(
-            "Unknown option '{other}'. Run `tinyasr-gui-dictate --help` for usage."
+            "Unknown option '{other}'. Run `tinyasr-gui-fork --help` for usage."
         )),
     }
 }
@@ -108,7 +108,7 @@ pub fn cli_help_text() -> String {
         "TinyASR Studio {ver} — Offline voice-to-text & universal dictation
 
 USAGE:
-    tinyasr-gui-dictate [OPTION]
+    tinyasr-gui-fork [OPTION]
 
 OPTIONS:
     (none)           Launch TinyASR Studio (or focus existing window if already running)
@@ -123,13 +123,13 @@ OPTIONS:
 
 WAYLAND COMPOSITOR KEYBIND EXAMPLES:
     niri (~/.config/niri/config.kdl):
-        F9 {{ spawn \"tinyasr-gui-dictate\" \"--toggle\"; }}
+        F9 {{ spawn \"tinyasr-gui-fork\" \"--toggle\"; }}
 
     Hyprland (~/.config/hypr/hyprland.conf):
-        bind = , F9, exec, tinyasr-gui-dictate --toggle
+        bind = , F9, exec, tinyasr-gui-fork --toggle
 
     Sway (~/.config/sway/config):
-        bindsym F9 exec tinyasr-gui-dictate --toggle
+        bindsym F9 exec tinyasr-gui-fork --toggle
 ",
         ver = env!("CARGO_PKG_VERSION")
     )
